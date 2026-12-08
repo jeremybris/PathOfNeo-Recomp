@@ -1,0 +1,179 @@
+# The Matrix: Path of Neo - XBE Recomp
+
+An unofficial native PC port of the original Xbox version of The Matrix: Path of Neo (USA), with extended graphics options and other enhancements.
+
+This port was created using the [Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp) tool.
+
+> [!NOTE]
+> This project does not include any game assets. You must provide the files from your own legally acquired copy of the game to install or build.
+
+## Status (work in progress, early)
+
+`default.xbe` (USA, XDK 5849, SHA-256 `b7e55e47...cbaf86`) recompiles to 16,901 functions and builds. The game boots,
+plays its intro movies (CRI Sofdec, decoded by the game's own recompiled code), shows the start screen and main menu,
+takes controller input, starts a new game and plays the opening in-engine scene at 30 fps (D3D12 host renderer).
+
+Tested only by a scripted run of about 100 seconds (`tools/pad/to_menu.txt`): nothing past the opening scene, no
+gameplay, no saving, and sound has not been listened to.
+
+What this game needed beyond the SDK:
+- `config/game.toml`: four entry points the analysis missed (`[functions]`), six XDK functions the SDK's 5849
+  signatures do not list, located with XbSymbolDatabase (`[symbols]`, marked `# xbsymdb`), and `XPP_GamepadType`.
+- `sdk/runtime/xdk/d3d8.cpp`: `D3DDevice_LoadVertexShaderProgram` and `D3DDevice_SelectVertexShaderDirect` (the game
+  uses "direct" vertex shaders only), `SetRenderState_ZBias`, and `d3d::g_title_copies_to_front`: the game renders at
+  720x480 and copies that to its 640x480 display buffer itself, between `Swap(BYPASSCOPY)` and `Swap(FINISH)`.
+- `sdk/runtime/gpu/d3d12.cpp`: `gpu::g_background_shaders` (on for this game): draw shaders and pipelines in no cache
+  are made on background threads and the draws that need them are left out until ready, in place of stalling the
+  frame. `XBE_SYNC_SHADERS=1` in the environment turns it off. Only draws into the title's frame buffers are left
+  out; a draw into any other target (the highlight cube map, light and blur passes) waits for its shader.
+- `sdk/runtime/gpu/d3d12.cpp`: `BindCubeTargets`: a cube map whose six faces the game draws into (the highlight map
+  at 83F24000, redrawn every frame) is read from those targets. Before, it was read from guest memory the GPU never
+  wrote, which gave characters yellow shoes, glasses and rims and the menu pill the wrong colour.
+- W-buffer (`PixelKey::wdepth`, `sdk/runtime/gpu/shaders.cpp`): the game sets D3DZB_USEW and its vertex programs
+  write w as the depth. The console interpolates that with perspective; a depth buffer interpolates z straight across
+  the screen, which put the middle of a large quad farther away than the finely cut floor under it, so the green
+  floor markers came out in two pieces. Under a W-buffer the pixel shader now writes the depth itself (`SV_Depth`,
+  from `VOut::fogamt.y`). Confirmed by the user at the marker that split.
+- `gpu::g_decal_bias` (off; `PON_DECAL_BIAS=<n>` turns it on): pulls blended draws that test depth without writing
+  it n depth units toward the camera. It was a first try at the split markers and did not fix them.
+- Film mode (`src/game/hooks.cpp`, `sub_00161208` and `sub_001D0A30`): the renderer's end of frame spins until two
+  vertical blanks have passed, so the game runs at 30 frames a second and a 24 frames a second Sofdec film showed
+  four pictures in five frames (three for 33 ms, one for 67 ms). While a film fills the screen the vertical blanks
+  come at twice the film's rate (`d3d::g_blank_ns`), so every frame of the game shows one picture and all last the
+  same 41.7 ms. A film behind a menu or in the world (more than a few draws a frame) is left alone.
+  `PON_FILM_PACE=0` turns it off. `D3DDevice_BlockUntilVerticalBlank` now waits for a steady 59.94 Hz blank
+  instead of sleeping 16 ms: CRI counts those for the film's clock, which ran 0.7% slow and dropped pictures.
+  Measured with the four intro films: runs of about 250 pictures without a miss; the first half second of a film
+  still settles. On a 60 Hz screen 24 pictures a second cannot be perfectly even; on a variable refresh one they are.
+- Recomp Settings (`src/common/options_row.cpp`, `src/game/hooks.cpp`): a sixth row under the game's Options list.
+  The hooks follow which Louie file is in front (`sub_0014565C`, file 28 is Options) and which of its rows is lit;
+  the row is drawn over the game's picture and takes up/down past the list's ends and A (`GameInfo::pad_read`), then
+  opens the runtime's settings screen (`app::OpenOverlay`, the one F10 opens). Its Picture page starts with
+  Widescreen correction, Display mode, Resolution and Frame rate cap (`GameInfo::live_settings`, `live_settings_first`), which take
+  effect at once (`app::ApplyDisplay`). Resolution lists the main screen's sizes; the settings file keeps width and
+  height.
+- Widescreen (`HoldWide` in `src/game/hooks.cpp`): the game has its own widescreen switch among its options
+  (0x2EF5A4; `sub_000A748E` works out the pixel shape from it, 1.777 against 1.2121). The hooks hold it at the
+  port's setting every frame, so the game draws the world for the wide frame and chooses what is in view for it.
+  Seen right in the first level's cutscenes. The menus and HUD are drawn as for 4:3 and shown across the wide
+  frame, as on a widescreen television; the Recomp Settings row is widened to match. Tried before: narrowing the
+  3D in the renderer (`gpu::g_program_widen`, with `g_program_widen_depth` and `g_program_widen_2d` for menus;
+  still in the SDK, unused here). The proportions were right, but the game went on choosing what to draw for a 4:3
+  view and things at the sides came and went as the camera turned.
+- Frame rate cap (`display.fps_cap`, `game_info.cpp`; `sub_00161208` in `src/game/hooks.cpp`): 30 (original), 60
+  to 240, Unlimited. The game spins at the end of each frame until two screen refreshes have gone by (its count at
+  0x328328 against 0x32C534): 30 frames a second. Above 30 the hook sets bit 0x2000 of the flags at `*0x2EEC54` for
+  that call, the game's own way past the wait, and the runtime's cap paces instead (`app::Settings::fps_cap`). The
+  game's clock is a step in 60ths of a second each frame (0x2EECA4, 2.0) with a frame rate it aims for (0x2EECB4,
+  30): left alone the game ran twice as fast at 60, so both follow the cap (the measured frame without one), and
+  the frame's length in seconds (0x2E14A4) is measured. Films keep their own timing. Seen at 60 in the front end
+  and the first level (`tools/pad/wide60.toml`); the game was never made to run above 30, so watch for things that
+  count frames instead of time.
+- Bloom (`graphics.bloom`, `src/common/bloom.cpp`, `sub_00159F33` in `src/game/hooks.cpp`): the game's glow pass
+  (ApplyGlow by its own strings) draws into two 512x256 buffers. Off returns from the pass at once; Original, High
+  and Very High give those buffers the console's size, the picture's scale (as before the setting; the default) or
+  twice that, through the renderer's extension (`gpu::Extension::MakeTarget`; a change remakes the targets).
+  Seen on the main menu with each; the difference between the three sizes is slight there.
+- The Options row's tracking: which Louie file is on the screen is followed at the manager's two steps
+  (`sub_00145A2D` puts one on, `sub_00145AB5` takes one off). Reading the manager's waiting file once a frame
+  missed removals, and the row stayed on the main menu after Options, Audio, back, back
+  (`tools/pad/options_back.txt` with `PON_MENU_LOG=1` walks that path). The row is drawn in Arial Black with the
+  game's box colours. `PON_TRACE_TARGETS=<seconds>` logs what a few frames draw into which surface.
+- The settings screen's look (`app::look::g_theme`, `sdk/runtime/app/menu_look.h`; set in `game_info.cpp`): green
+  on black instead of the runtime's gold. Every colour of the look goes through one tint, corners are square, the
+  ornaments plain lines, the lettering Arial Black and Arial Bold from Windows, the lit things yellow, and the
+  title reads RECOMP SETTINGS. `XBE_MENU_OPEN=1` starts a run with the screen open.
+- A press carried into the next menu (`HoldOver` in `options_row.cpp`): with the frame rate cap above 30, choosing
+  Options sometimes went straight on into Audio. A, B and Start held while a menu screen opens (counted in the
+  `sub_00145A2D` hook) are kept from the game until let go, or half a second. Not active at the original 30. The
+  cause in the game is assumed (a held button taken again after a number of frames), not found.
+- The film after a save loads flickered: every other frame black. The film's frames all arrived
+  (`PON_FILM_LOG=1` logs each frame's asked / got / draws); one of its two 512x256 picture buffers lay at the
+  address of a 64x64 render target the menus had used, and Direct3D 12 looked colour targets up by address alone
+  when a texture is sampled, so that buffer was read as the old target. `sdk/runtime/gpu/d3d12.cpp` now drops a
+  target when a picture of another size is sampled at its address, the GPU has not drawn into it for 60 frames and
+  its memory was locked since (Vulkan already compared the sizes). Checked with a copy of a real save:
+  `tools/try.ps1 -Saves <folder> -PadScript tools/pad/load.txt -Shots <frames>`, consecutive frames of the film.
+- Tests: `tools/try.ps1 -Settings <file>` starts a run with that settings file (`tools/pad/wide.toml`: widescreen
+  on); `tools/screencap.ps1 -Out <folder> -At <seconds,...>` saves the game window as the player sees it, the
+  port's own drawing included; `tools/pad/options.txt` walks to Options, onto the new row and opens the settings;
+  `PON_TEST_DISPLAY=<seconds>` switches widescreen, then a 1280x720 window, then widescreen back while running;
+  `PON_MENU_LOG=1` logs the lit Options row.
+- `tools/pad/continue.txt` loads the save, but menu timing varies from run to run.
+- `tools/bmp2png.py` converts frame-capture images for viewing.
+- `src/game/hooks.cpp`: `D3DDevice_SetDepthClipPlanes` as a stub.
+- `src/game/hooks.cpp` also skips the four intro movies (THX, Atari, Warner Bros., Shiny) and fast-forwards through
+  the legal text after them. Set `PON_INTROS=1` in the environment to see them.
+- The red pill before the start screen: after the legal text the game puts up its Autosave notice with the 3D world
+  switched back on (bit 8 of the flags at `*[0x2EEC54]`, which the renderer asks through 0xA7F44), so the main menu's
+  pill showed behind the notice and went away again for the "press START" screen. `HoldWorldHidden` in
+  `src/game/hooks.cpp` answers that question with no from the first logo until the start screen opens or A/Start is
+  pressed at the notice (which goes straight on to the main menu). The game's own code does this with the intro
+  movies kept too; it is a change to how the game starts, not a repair of the port.
+
+Known open points: a disk request with no file name crashed the game once at the end of the opening level (not
+reproduced; `hooks.cpp` now fails such a request and logs a `disk:` line); one caller (0x220413) still writes hardware push-buffer commands directly; `XBE_D3D_TRACE="<from>
+<to>"` (seconds) logs the Direct3D calls of a stretch of the run.
+
+Helpers in `tools/`: `xiso.py` (list/extract the disc), `xbeinfo.py` (XBE header dump), `env.bat` (build
+environment), `try.ps1` (build, run, show the log), `discover.ps1` (adds entry points the game reports missing),
+`find_missed_entries.py` (code pointers in data the analysis skipped), `find_missed_code_refs.py` (code addresses
+loaded as immediates that are no function yet; most hits are plain numbers, look for ones that start like a function).
+
+Build note: configure into a short path (`tools\env.bat cmake --preset release -B C:\b\pon`). Git fails to clone the
+dependencies when the build folder's path is long.
+
+## Installation
+
+- Put your game files in the `assets` folder. This can be an ISO, or the extracted data files.
+- Run `PathOfNeo.exe`.
+- Recomp settings can be adjusted in the game: Options, then Recomp Settings (or F10, or Back + Start on a
+  controller). They are kept in `settings.toml` beside the exe.
+
+## Features
+
+### Display
+- **Widescreen** - the game's own widescreen view: more of the world at the sides on a wide screen. Menus are
+  stretched across the frame, as on a widescreen television. Off gives the original 4:3 picture.
+- **Display mode and resolution** - borderless, fullscreen or a window, at the screen's size or another one.
+  Changed from the game's Options menu, without a restart.
+- **Frame rate cap** - the original 30 frames a second, or 60 and above, from the same menu.
+- **Bloom** - the game's glow off, at the console's resolution, or finer (High, Very High).
+
+
+### Graphics
+
+### Controller
+Supports Xbox, PlayStation and Switch controllers, with hot plugging and rumble.
+
+### General
+
+### Miscellaneous
+- **Boot Splash** - Place a `splash.png` (or `.bmp`) beside the exe to display a splash screen at launch.
+
+## System Requirements
+
+### Minimum
+- **OS**
+  - Windows 10 64-bit
+- **GPU** with support for Direct3D 12
+
+## Building
+
+### 1. Clone the Repository
+Clone this repository using [Git](https://git-scm.com/).
+
+### 2. Add the Required Game Files
+Place your extracted game data files in the `assets` folder. `default.xbe` must be there, with the game's folders beside it.
+
+### 3. Install Dependencies
+Install Visual Studio 2022 with **Desktop development with C++**, **C++ Clang tools for Windows** and **C++ CMake tools for Windows** (`build.bat` offers to add the last two).
+
+### 4. Build the Project
+Run `build.bat`. The first build recompiles the game and takes a while. The exe is written to `out\build\release`.
+
+## Credits
+
+- [Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp), the recompiler and runtime this is built on.
+- [XenonRecomp](https://github.com/hedge-dev/XenonRecomp) for the overridable function layout and instruction hooks.
+- [Zydis](https://github.com/zyantific/zydis) for decoding x86 instructions, [toml++](https://github.com/marzer/tomlplusplus) for the configs, [Dear ImGui](https://github.com/ocornut/imgui) for the settings overlay and [SDL](https://github.com/libsdl-org/SDL) for the window, input and controllers.

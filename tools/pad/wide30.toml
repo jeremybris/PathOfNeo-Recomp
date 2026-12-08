@@ -1,0 +1,6 @@
+[graphics]
+widescreen = true
+
+[display]
+fps_cap = "30"
+

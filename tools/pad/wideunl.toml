@@ -1,0 +1,5 @@
+[graphics]
+widescreen = true
+
+[display]
+fps_cap = "Unlimited"

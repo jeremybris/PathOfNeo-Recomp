@@ -1,0 +1,28 @@
+// The "Recomp Settings" row in the game's Options screen (options_row.cpp).
+#pragma once
+#include <atomic>
+
+#include "core/input.h"
+
+namespace pon {
+constexpr int kOptionsHidden = -2;   // the Options screen is not the one in front
+constexpr int kOptionsUnknown = -1;  // it is, but which row is lit could not be told
+// the game's lit row (0 Audio .. 4 Controller Configuration), or one of the two above; written by the game's thread
+// each frame (src/game/hooks.cpp)
+extern std::atomic<int> g_options_row;
+// the game's own wait for two screen refreshes a frame (30 frames a second) is left out: the frame rate cap setting
+// asks for more than 30 (game_info.cpp sets it, src/game/hooks.cpp does it)
+extern std::atomic<bool> g_unlock_fps;
+// counts the game's menu screens coming onto the screen (src/game/hooks.cpp), for OptionsPad: a press held while
+// one opens is not the new screen's
+extern std::atomic<uint32_t> g_menu_opened;
+// counts presses of A or Start as the game gets them (OptionsPad), for the start-up notice (src/game/hooks.cpp)
+extern std::atomic<uint32_t> g_accept_presses;
+// the Bloom setting (bloom.cpp): how sharp the game's glow is drawn, or not at all
+constexpr uint32_t kBloomOff = 0, kBloomOriginal = 1, kBloomHigh = 2, kBloomVeryHigh = 3;
+extern std::atomic<uint32_t> g_bloom;
+void InstallBloom();  // before the renderer is made
+
+void OptionsPad(int port, input::Pad& pad);  // GameInfo::pad_read
+void OptionsUi(double fps);                  // GameInfo::ui
+}  // namespace pon

@@ -1,0 +1,407 @@
+// Hooks for default.xbe (The Matrix: Path of Neo, USA). A strong definition replaces the recompiled function at
+// that address; __imp__sub_XXXXXXXX is the original.
+//
+// XDK functions of this image that the SDK has no host version of. Left alone they would run the Xbox library's
+// own code, which writes NV2A commands into a push buffer that does not exist here.
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <thread>
+#include <vector>
+
+#include "app/app.h"
+#include "core/log.h"
+#include "gpu/backend.h"
+#include "xdk/d3d8.h"
+#include "kernel/memory.h"
+#include "xdk/hle.h"
+
+#include "../common/options_row.h"
+
+// D3DDevice_SetDepthClipPlanes(float Near, float Far, DWORD Flags) at 0x21EAC0: identified by its three arguments
+// and the switch on Flags 1..4 (D3DSDCP_*). The host renderer takes its depth range from the viewport.
+X86_FUNC(sub_0021EAC0) {
+    (void)base;
+    kernel::Return(ctx, 0, 3);
+}
+
+// Skipping the intro movies (THX, Atari, Warner Bros., Shiny) and the legal text after them. Each is a movie object named "<x>_logo" that a logo
+// level queues with itself as the listener; the CRI movie player's update (0x165A99) asks the Sofdec handle for its
+// status every frame and tells the listener when it reads 3, the film's end. For a logo movie the status reads 3 as
+// soon as it plays, so the level moves on at once. PON_INTROS=1 in the environment keeps the movies.
+extern "C" void __imp__sub_0003E04D(X86Context& ctx, uint8_t* base);  // queue a movie: (movie object, flag, listener)
+extern "C" void __imp__sub_00165A99(X86Context& ctx, uint8_t* base);  // sgMoviePlayer_CRI update
+extern "C" void __imp__sub_001D7AD0(X86Context& ctx, uint8_t* base);  // Sofdec status of a handle
+
+static uint32_t g_logo_listeners[8];  // listeners of queued logo movies
+static uint32_t g_logo_handle = 0;    // the Sofdec handle of one, during the update
+static uint32_t g_logo_listener = 0;
+
+static int g_logos_ended = 0;
+
+// The legal text after the logos is the start screen level's script waiting some seconds; nothing in it to end
+// early. The game's time runs eight times as fast (app::SetGameSpeed, sound off) for that long on the game's clock.
+static void RushLegalScreen() {
+    constexpr int64_t kLegalNs = 7'500'000'000;
+    int64_t until = kernel::GuestNs() + kLegalNs;
+    app::SetGameSpeed(8);
+    std::thread([until] {
+        for (int i = 0; i < 1000 && kernel::GuestNs() < until; i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        app::SetGameSpeed(1);
+        LOGI("intro: legal screen rushed");
+    }).detach();
+}
+
+static bool SkipIntros() {
+    static const bool on = [] {
+        const char* e = std::getenv("PON_INTROS");
+        return !(e && *e && *e != '0');
+    }();
+    return on;
+}
+
+X86_FUNC(sub_0003E04D) {
+    uint32_t movie = *(uint32_t*)(base + ctx.esp + 4), listener = *(uint32_t*)(base + ctx.esp + 12);
+    if (SkipIntros() && movie && listener) {
+        char name[33] = {};
+        std::memcpy(name, base + movie + 4, 32);
+        // the four at boot only: the start screen queues its own film later under a logo's name
+        static int logos = 0;
+        if (std::strstr(name, "_logo") && logos < 4) {
+            logos++;
+            LOGI("intro: %s will be skipped", name);
+            for (uint32_t& l : g_logo_listeners) {
+                if (l == listener) break;
+                if (!l) {
+                    l = listener;
+                    break;
+                }
+            }
+        }
+    }
+    __imp__sub_0003E04D(ctx, base);
+}
+
+X86_FUNC(sub_00165A99) {
+    auto R = [&](uint32_t a) { return *(uint32_t*)(base + a); };
+    g_logo_handle = 0;
+    for (uint32_t node = R(ctx.ecx + 8), n = 0; node && n < 64 && !g_logo_handle; node = R(node), n++) {
+        uint32_t movie = R(node + 8);
+        if (!movie || !R(movie + 0x20)) continue;
+        for (uint32_t l : g_logo_listeners) {
+            if (l && l == R(movie + 0x20)) {
+                g_logo_handle = R(movie + 0xC0);
+                g_logo_listener = l;
+            }
+        }
+    }
+    __imp__sub_00165A99(ctx, base);
+    g_logo_handle = 0;
+}
+
+X86_FUNC(sub_001D7AD0) {
+    uint32_t handle = *(uint32_t*)(base + ctx.esp + 4);
+    __imp__sub_001D7AD0(ctx, base);
+    // 0 and 1: not started yet; 4: an error the player handles itself
+    if (g_logo_handle && handle == g_logo_handle && ctx.eax != 0 && ctx.eax != 1 && ctx.eax != 3 && ctx.eax != 4) {
+        ctx.eax = 3;
+        if (++g_logos_ended == 4) RushLegalScreen();
+        for (uint32_t& l : g_logo_listeners)
+            if (l == g_logo_listener) l = 0;
+        g_logo_handle = 0;
+    }
+}
+
+// CDiskManFront::captureFile (0xF469A, thiscall, request and a pointer for the file's slot): finds or opens the file
+// a disk request names, comparing the name with those of the files already open. A request reached it with no name
+// (a null pointer at +0x2C) once, at the end of the opening level, 130 seconds into a played run, and the compare
+// read address 0. The cause is not known and a scripted run does not get there. A nameless request is failed here,
+// the way the function fails itself when a file cannot be set up: the caller logs it and drops the request.
+extern "C" void __imp__sub_000F469A(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_000F469A) {
+    uint32_t req = *(uint32_t*)(base + ctx.esp + 4);
+    if (req && *(uint32_t*)(base + req + 0x2C) == 0) {
+        char hex[16 * 9 + 1] = {};
+        for (int i = 0; i < 16; i++) std::snprintf(hex + i * 9, 10, "%08X ", *(uint32_t*)(base + req + i * 4));
+        LOGW("disk: request %08X has no file name, failed instead of opened | %s| from %08X", req, hex,
+             *(uint32_t*)(base + ctx.esp));
+        uint32_t slot = *(uint32_t*)(base + ctx.esp + 8);
+        if (slot) *(uint32_t*)(base + slot) = 0xFFFFFFFF;
+        kernel::Return(ctx, 0, 2);
+        return;
+    }
+    __imp__sub_000F469A(ctx, base);
+}
+
+// Film mode. The renderer's end of frame (0x161208) spins until the game's count of vertical blanks is two past the
+// last frame's, so the game runs at 30 frames a second, and a 24 frames a second film (Sofdec times its frames by the
+// film's own clock) showed four pictures in every five frames: three for 33 ms and one for 67 ms, a judder. While a
+// film fills the screen (the movie player asks Sofdec for a frame and the game draws next to nothing else) the
+// vertical blanks come at twice the film's rate instead of 60 a second, so each frame of the game shows one picture of
+// the film and all of them last as long. The game's own clock counts blanks, which matters to nothing while a film
+// plays; a film behind a menu or in the game's world (more draws) is left at the game's 30.
+extern "C" void __imp__sub_001D0A30(X86Context& ctx, uint8_t* base);  // mwPlyGetCurFrm(handle, frame out)
+extern "C" void __imp__sub_00161208(X86Context& ctx, uint8_t* base);  // the renderer's end of frame
+static uint32_t g_film_draws = 0;  // draws since the last end of frame
+static uint32_t g_film_asked = 0;  // the movie player asked for a film frame since then...
+static uint32_t g_film_got = 0;    // ...and got one
+static uint32_t g_film_rate = 0;   // the film's frames a second, times 1000 (the frame's time scale)
+static void FilmDraw(const gpu::State&) { g_film_draws++; }
+static const bool g_film_hooked = (d3d::g_guest_draw = FilmDraw, true);
+
+X86_FUNC(sub_001D0A30) {
+    uint32_t frame = *(uint32_t*)(base + ctx.esp + 8);
+    __imp__sub_001D0A30(ctx, base);
+    if (!frame) return;
+    g_film_asked++;
+    if (*(uint32_t*)(base + frame)) {
+        g_film_got++;
+        g_film_rate = *(uint32_t*)(base + frame + 0x1C);
+    }
+}
+
+static void FollowOptions(uint8_t* base);
+
+// The game's glow pass (ApplyGlow, named by its own strings): left out with the Bloom setting off
+// (src/common/bloom.cpp has the rest of that setting).
+extern "C" void __imp__sub_00159F33(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_00159F33) {
+    if (pon::g_bloom.load() == pon::kBloomOff) {
+        kernel::Return(ctx, 0, 0);
+        return;
+    }
+    __imp__sub_00159F33(ctx, base);
+}
+
+// The game's own widescreen switch (0x2EF5A4, among its options) held at the port's setting. When it changes, the two
+// numbers the game's display code (sub_000A748E) makes from it are made the same way here, so the change shows at
+// once: the shape of a pixel, the screen's shape (1.777 wide, 1.2121 not) over the frame's width over height, at
+// 0x2EF270 and one over it at 0x2EF274.
+static void HoldWide(uint8_t* base) {
+    static uint32_t held = ~0u;
+    const uint32_t want = app::Widescreen() ? 1 : 0;
+    uint32_t& flag = *(uint32_t*)(base + 0x2EF5A4);
+    if (flag == want && held == want) return;
+    flag = want;
+    int32_t w = *(int32_t*)(base + 0x2EF24C), h = *(int32_t*)(base + 0x2EF250);
+    if (want && *(int32_t*)(base + 0x2EF258)) w = *(int32_t*)(base + 0x2EF258), h = *(int32_t*)(base + 0x2EF25C);
+    if (w <= 0 || h <= 0) return;  // the display is not set up yet: again next frame
+    const float pixel = (want ? 1.777f : 1.2121212f) / (float(w) / float(h));
+    *(float*)(base + 0x2EF270) = pixel;
+    *(float*)(base + 0x2EF274) = 1.0f / pixel;
+    if (held != want) LOGI("widescreen: the game's own switch %s (frame %dx%d)", want ? "on" : "off", w, h);
+    held = want;
+}
+
+X86_FUNC(sub_00161208) {
+    static bool on = false;
+    static int none = 0, since_shift = 0;
+    // a film's frame and the copy to the front buffer are two draws
+    bool film = g_film_asked && g_film_draws <= 6 && g_film_rate >= 10000 && g_film_rate <= 31000;
+    static const bool off = [] { const char* e = std::getenv("PON_FILM_PACE"); return e && *e == '0'; }();
+    if (off) film = false;
+    since_shift++;
+    if (film && g_film_got) {
+        uint32_t ns = uint32_t(500000000000ull / g_film_rate);  // half a film frame
+        if (!on || d3d::g_blank_ns.load() != ns) LOGI("film: the game runs at the film's %.3f frames a second", g_film_rate / 1000.0);
+        on = true;
+        none = 0;
+        d3d::g_blank_ns = ns;
+    } else if (film && on && ++none < 12) {
+        // the game's frame came just before the film's next one was due: the blanks a quarter of a film frame
+        // later, once, and each frame of the game finds its picture ready
+        if (since_shift > 8) {
+            d3d::g_blank_shift_ns = d3d::g_blank_ns.load() / 2;
+            since_shift = 0;
+        }
+    } else if (on) {
+        on = false;
+        d3d::g_blank_ns = 0;
+        LOGI("film: over, the game runs at its own 30 frames a second");
+    }
+    static const bool film_log = std::getenv("PON_FILM_LOG") != nullptr;
+    if (film_log && (g_film_asked || on))
+        LOGI("film: frame asked %u got %u draws %u rate %u skip %u", g_film_asked, g_film_got, g_film_draws, g_film_rate, *(uint8_t*)(base + 0x32C539));
+    g_film_draws = g_film_asked = g_film_got = 0;
+    FollowOptions(base);
+    HoldWide(base);
+    // The game's frame rate: here it spins until its count of screen refreshes (0x328328, counted by its vertical
+    // blank callback) is two or more past the last frame's (0x32C534), then makes the frame's length in seconds
+    // from the difference (0x2E14A4; everything moves by that). With the frame rate cap above 30 the last frame's
+    // wait is left out and the frame's length is measured instead. Not during a film,
+    // which is timed by those refreshes.
+    using clock = std::chrono::steady_clock;
+    static clock::time_point last;
+    const clock::time_point now = clock::now();
+    const float took = std::chrono::duration<float>(now - last).count();
+    last = now;
+    const bool unlock = pon::g_unlock_fps.load() && !film && !on && !*(uint8_t*)(base + 0x32C539);
+    static bool was = false;
+    if (unlock != was) LOGI("frame rate: %s", unlock ? "the game's wait for 30 frames a second left out" : "the game's own 30 frames a second");
+    was = unlock;
+    // (bit 0x2000 of the game's flags at *0x2EEC54 is its own way past the wait; set for this call only)
+    uint32_t* flags = nullptr;
+    if (unlock) {
+        const uint32_t at = *(uint32_t*)(base + 0x2EEC54);
+        if (at >= 0x10000 && at < 0x03F00000 && !(*(uint32_t*)(base + at) & 0x2000)) flags = (uint32_t*)(base + at);
+    }
+    if (flags) *flags |= 0x2000;
+    __imp__sub_00161208(ctx, base);
+    if (flags) *flags &= ~0x2000u;
+    // The game's clock: each frame moves everything by a step in 60ths of a second (0x2EECA4: 2.0, or 2.4 where
+    // the television shows 50 a second), and it takes two steps in a frame when the measured frame rate (0x2EECCC)
+    // falls under the one it aims for (0x2EECB4 and 0x2EED18: 30, or 25). Left at 2.0 with the wait gone the game
+    // ran twice as fast at 60 frames a second, so the step and the aim follow the frame rate: the cap's when there
+    // is one, the measured frame's without.
+    static float own_step = 0, own_aim = 0, own_aim2 = 0;
+    float length = std::clamp(took, 1.0f / 1000.0f, 1.0f / 10.0f);
+    float& step = *(float*)(base + 0x2EECA4);
+    float& aim = *(float*)(base + 0x2EECB4);
+    float& aim2 = *(float*)(base + 0x2EED18);
+    if (unlock) {
+        if (own_step == 0) own_step = step, own_aim = aim, own_aim2 = aim2;
+        const uint32_t cap = app::Get().fps_cap;
+        if (cap) {
+            step = 60.0f / float(cap);
+            aim = aim2 = float(cap);
+        } else {
+            static float smooth = 1.0f / 60.0f;
+            smooth += (std::clamp(took, 1.0f / 1000.0f, 1.0f / 10.0f) - smooth) * 0.25f;
+            step = smooth * 60.0f;
+            aim = aim2 = 1.0f / smooth;  // and the same told as measured, below: never two steps
+            length = smooth;
+        }
+        *(float*)(base + 0x2E14A4) = length;
+    } else if (own_step != 0) {
+        step = own_step, aim = own_aim, aim2 = own_aim2;
+        own_step = 0;
+    }
+}
+
+// The Options screen, for the "Recomp Settings" row drawn into it (src/common/options_row.cpp). The game's menus are
+// Louie files, timelines; a file is put in front by number (0x14565C: LouieManager's link, the file waiting in the
+// manager's +0x634) and taken away again through the manager's +0x638. Options is file 28 of
+// common\Louie\AvailableOverlays. Each of its five rows is 0xE4 bytes in the block its +0x234 points to, with 2 at
+// +0x1C of the one that is lit.
+extern "C" void __imp__sub_0014565C(X86Context& ctx, uint8_t* base);
+namespace {
+constexpr uint32_t kLouieManager = 0x2EFB4C, kOptionsFile = 28;
+struct Linked {
+    uint32_t file, number;
+};
+std::vector<Linked> g_numbers;   // the number each file was asked for by
+std::vector<uint32_t> g_shown;   // the files on the screen, the last put there on top
+
+bool Mapped(uint32_t at, uint32_t size) {
+    if (at < 0x10000 || at >= 0x03F00000 || size > 0x10000) return false;
+    for (uint32_t page = at & ~0xFFFu; page < at + size; page += 0x1000)
+        if (!mem::IsCommitted(page)) return false;
+    return true;
+}
+}  // namespace
+
+X86_FUNC(sub_0014565C) {
+    uint32_t number = *(uint32_t*)(base + ctx.esp + 4);
+    __imp__sub_0014565C(ctx, base);
+    uint32_t mgr = *(uint32_t*)(base + kLouieManager);
+    uint32_t file = mgr ? *(uint32_t*)(base + mgr + 0x634) : 0;
+    if (!file) return;
+    std::erase_if(g_numbers, [&](const Linked& l) { return l.file == file; });
+    g_numbers.push_back({file, number});
+    if (g_numbers.size() > 64) g_numbers.erase(g_numbers.begin());
+}
+
+// The manager's two steps (0x145B0F runs them): 0x145A2D puts a file on the screen, 0x145AB5 takes one off. Opening
+// a screen from another takes the first off and puts the new one on; leaving it does the reverse. (The file waiting
+// to be taken off, the manager's +0x638, was read once a frame before: set and done within one frame it was missed,
+// and the row stayed on the main menu after Options, Audio, back, back.)
+extern "C" void __imp__sub_00145A2D(X86Context& ctx, uint8_t* base);
+extern "C" void __imp__sub_00145AB5(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_00145A2D) {
+    const uint32_t file = *(uint32_t*)(base + ctx.esp + 4);
+    std::erase(g_shown, file);
+    if (file) g_shown.push_back(file);
+    if (g_shown.size() > 32) g_shown.erase(g_shown.begin());
+    for (const Linked& l : g_numbers)
+        if (l.file == file) {  // one of the menu screens (asked for by number)
+            pon::g_menu_opened++;
+            if (std::getenv("PON_MENU_LOG")) LOGI("menu: screen %u opened", l.number);
+        }
+    __imp__sub_00145A2D(ctx, base);
+}
+X86_FUNC(sub_00145AB5) {
+    std::erase(g_shown, *(uint32_t*)(base + ctx.esp + 4));
+    __imp__sub_00145AB5(ctx, base);
+}
+
+// The red pill before the start screen. The renderer leaves the 3D world out while bit 8 of the game's flags
+// (at *[0x2EEC54], read by 0xA7F44) is set: the game sets it for the logo films, the legal text and the "press
+// START" screen, and clears it in between for the Autosave notice that comes up first, so the main menu's pill
+// showed behind that notice and went away again for the start screen. The world stays out from the first time the
+// game sets the bit until the start screen opens (the first numbered menu screen), or until A or Start is pressed
+// at the notice, which goes on to the main menu without one. The game's own flag is left alone: only the renderer's
+// question (0xA7F44, "is the world drawn") is answered no for that time.
+static bool g_world_held = false;
+
+static void HoldWorldHidden(uint8_t* base) {
+    static bool seen = false, done = false;
+    static int shown = 0;  // frames the game has had the world on, the notice's time
+    static uint32_t presses = 0;
+    if (done) return;
+    uint32_t flags = *(uint32_t*)(base + 0x2EEC54);
+    if (!flags) return;
+    const uint32_t pressed = pon::g_accept_presses.load();
+    if (*(uint8_t*)(base + flags) & 8) {
+        seen = true;
+        shown = 0;
+    } else if (seen && shown < 1000) {
+        shown++;
+    }
+    if (shown <= 10) presses = pressed;  // not the gap of a frame or two between the logo films
+    if (pon::g_menu_opened.load() != 0 || pressed != presses) {
+        done = true;
+        g_world_held = false;
+        return;
+    }
+    g_world_held = seen;
+}
+
+extern "C" void __imp__sub_000A7F44(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_000A7F44) {
+    __imp__sub_000A7F44(ctx, base);
+    if (g_world_held) ctx.eax = 0;
+}
+
+static void FollowOptions(uint8_t* base) {
+    HoldWorldHidden(base);
+    int row = pon::kOptionsHidden;
+    uint32_t mgr = *(uint32_t*)(base + kLouieManager);
+    if (!mgr) {
+        g_shown.clear();
+        g_numbers.clear();
+    } else {
+        uint32_t number = ~0u;
+        if (!g_shown.empty())
+            for (const Linked& l : g_numbers)
+                if (l.file == g_shown.back()) number = l.number;
+        if (number == kOptionsFile) {
+            row = pon::kOptionsUnknown;
+            uint32_t file = g_shown.back();
+            uint32_t rows = Mapped(file, 0x238) ? *(uint32_t*)(base + file + 0x234) : 0;
+            if (rows && Mapped(rows, 5 * 0xE4)) {
+                int lit = -1, count = 0;
+                for (int i = 0; i < 5; i++)
+                    if (*(uint32_t*)(base + rows + 0x1C + uint32_t(i) * 0xE4) == 2) lit = i, count++;
+                // (the lit row's mark blinks: for a frame in each second no row reads as lit. The last one told stands)
+                static int last = pon::kOptionsUnknown;
+                if (pon::g_options_row.load() == pon::kOptionsHidden) last = pon::kOptionsUnknown;
+                if (count == 1) last = lit;
+                row = last;
+            }
+        }
+    }
+    if (pon::g_options_row.exchange(row) != row && std::getenv("PON_MENU_LOG")) LOGI("options: row %d", row);
+}

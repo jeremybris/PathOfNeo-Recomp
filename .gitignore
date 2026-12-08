@@ -1,0 +1,10 @@
+assets/
+generated/
+out/
+iso_listing.txt
+
+# working files
+*.log
+shots/*/
+shots/run*.png
+shots/shot*.png
