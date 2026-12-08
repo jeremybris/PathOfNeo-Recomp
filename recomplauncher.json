@@ -1,0 +1,760 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "The Matrix: Path of Neo",
+  "repo": "jeremybris/PathOfNeo-Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your copy of The Matrix: Path of Neo for the original Xbox, USA release: its disc image (.iso), or its folder with default.xbe.",
+      "help": "Only the USA release works with this build.",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso"
+          ]
+        },
+        {
+          "type": "folder"
+        }
+      ],
+      "check": {
+        "file": "default.xbe",
+        "xdvdfs": "default.xbe"
+      }
+    }
+  ],
+  "start": {
+    "program": [
+      "PathOfNeo.exe"
+    ],
+    "args": [
+      "--game",
+      "{input:game}",
+      "--config",
+      "{data}/settings.toml",
+      "--saves",
+      "{data}/saves",
+      "--log",
+      "{data}/logs/pathofneo.log",
+      "--shader-cache",
+      "{data}/cache/shaders",
+      "--screenshots",
+      "{data}/screenshots",
+      "--textures",
+      "{data}/textures",
+      "--no-dialogs"
+    ]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [
+        {
+          "path": "{data}/settings.toml"
+        }
+      ]
+    }
+  ],
+  "saves": [
+    "{data}/saves",
+    "{data}/settings.toml"
+  ],
+  "folders": {
+    "saves": [
+      {
+        "path": "{data}/saves"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{data}/logs"
+      }
+    ],
+    "screenshots": [
+      {
+        "path": "{data}/screenshots"
+      }
+    ],
+    "mods": [
+      {
+        "path": "{data}/textures"
+      }
+    ],
+    "cache": [
+      {
+        "path": "{data}/cache"
+      }
+    ]
+  },
+  "exit_codes": {
+    "2": "It couldn't find your copy of the game, or the copy is another game. Pick it again on the game's page.",
+    "3": "Your copy is a different release of the game. This build needs the USA release.",
+    "4": "Your graphics card or its driver can't run the game's renderer. Update the graphics driver and try again.",
+    "5": "The game's settings file can't be read. Delete settings.toml in the game's recompdata folder and start again.",
+    "6": "The graphics driver stopped or reset while you were playing. Start the game again.",
+    "7": "ok"
+  },
+  "settings": [
+    {
+      "id": "mode",
+      "label": "Display mode",
+      "help": "Borderless fills the screen and switches quickly with Alt-Tab. Fullscreen takes the screen for itself.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Borderless",
+          "set": {
+            "display/mode": "\"borderless\""
+          }
+        },
+        {
+          "label": "Fullscreen",
+          "set": {
+            "display/mode": "\"fullscreen\""
+          }
+        },
+        {
+          "label": "Windowed",
+          "set": {
+            "display/mode": "\"windowed\""
+          }
+        }
+      ],
+      "defaults": {
+        "display/mode": "\"borderless\""
+      }
+    },
+    {
+      "id": "fps_cap",
+      "label": "Frame rate cap",
+      "help": "The console ran the game at 30. Higher is smoother, but the game was never tested above 30 by its makers.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "30 (original)",
+          "set": {
+            "display/fps_cap": "\"30 (original)\""
+          }
+        },
+        {
+          "label": "60",
+          "set": {
+            "display/fps_cap": "\"60\""
+          }
+        },
+        {
+          "label": "90",
+          "set": {
+            "display/fps_cap": "\"90\""
+          }
+        },
+        {
+          "label": "120",
+          "set": {
+            "display/fps_cap": "\"120\""
+          }
+        },
+        {
+          "label": "144",
+          "set": {
+            "display/fps_cap": "\"144\""
+          }
+        },
+        {
+          "label": "165",
+          "set": {
+            "display/fps_cap": "\"165\""
+          }
+        },
+        {
+          "label": "240",
+          "set": {
+            "display/fps_cap": "\"240\""
+          }
+        },
+        {
+          "label": "Unlimited",
+          "set": {
+            "display/fps_cap": "\"Unlimited\""
+          }
+        }
+      ],
+      "defaults": {
+        "display/fps_cap": "\"30 (original)\""
+      }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "help": "Prevents tearing. The frame rate can't go above the screen's refresh rate.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "display/vsync": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "display/vsync": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "display/vsync": "true"
+      }
+    },
+    {
+      "id": "widescreen",
+      "label": "Widescreen",
+      "help": "Shows more at the sides on a wide screen. Off keeps the console's 4:3 picture, with bars at the sides.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/widescreen": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/widescreen": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/widescreen": "false"
+      }
+    },
+    {
+      "id": "show_fps",
+      "label": "Show FPS",
+      "help": "The frame rate in the top right corner of the game.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "display/show_fps": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "display/show_fps": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "display/show_fps": "false"
+      }
+    },
+    {
+      "id": "render",
+      "label": "Render resolution",
+      "help": "How large the game is drawn before it's fitted to the screen. Above 100% is sharper and costs speed.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "50%",
+          "set": {
+            "display/render_percent": "\"50\""
+          }
+        },
+        {
+          "label": "75%",
+          "set": {
+            "display/render_percent": "\"75\""
+          }
+        },
+        {
+          "label": "100%",
+          "set": {
+            "display/render_percent": "\"100\""
+          }
+        },
+        {
+          "label": "125%",
+          "set": {
+            "display/render_percent": "\"125\""
+          }
+        },
+        {
+          "label": "150%",
+          "set": {
+            "display/render_percent": "\"150\""
+          }
+        },
+        {
+          "label": "200%",
+          "set": {
+            "display/render_percent": "\"200\""
+          }
+        },
+        {
+          "label": "250%",
+          "set": {
+            "display/render_percent": "\"250\""
+          }
+        },
+        {
+          "label": "300%",
+          "set": {
+            "display/render_percent": "\"300\""
+          }
+        }
+      ],
+      "defaults": {
+        "display/render_percent": "\"100\""
+      }
+    },
+    {
+      "id": "aa",
+      "label": "Anti-aliasing",
+      "help": "Smooths jagged edges (MSAA). Higher costs speed.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/anti_aliasing": "\"0\""
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "graphics/anti_aliasing": "\"2\""
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "graphics/anti_aliasing": "\"4\""
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "graphics/anti_aliasing": "\"8\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/anti_aliasing": "\"0\""
+      }
+    },
+    {
+      "id": "smaa",
+      "label": "SMAA",
+      "help": "Smooths jagged edges after the picture is drawn. Costs very little.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/smaa": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/smaa": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/smaa": "false"
+      }
+    },
+    {
+      "id": "filtering",
+      "label": "Texture filtering",
+      "help": "Keeps floors and walls sharp at a distance.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/anisotropic_filtering": "\"0\""
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "graphics/anisotropic_filtering": "\"2\""
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "graphics/anisotropic_filtering": "\"4\""
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "graphics/anisotropic_filtering": "\"8\""
+          }
+        },
+        {
+          "label": "16x",
+          "set": {
+            "graphics/anisotropic_filtering": "\"16\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/anisotropic_filtering": "\"0\""
+      }
+    },
+    {
+      "id": "bloom",
+      "label": "Bloom",
+      "help": "The glow around bright things. Original draws it as coarsely as the console did; High and Very High draw it finer.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/bloom": "\"Off\""
+          }
+        },
+        {
+          "label": "Original",
+          "set": {
+            "graphics/bloom": "\"Original\""
+          }
+        },
+        {
+          "label": "High",
+          "set": {
+            "graphics/bloom": "\"High\""
+          }
+        },
+        {
+          "label": "Very High",
+          "set": {
+            "graphics/bloom": "\"Very High\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/bloom": "\"High\""
+      }
+    },
+    {
+      "id": "upscaler",
+      "label": "Upscaler",
+      "help": "Draws the game smaller and rebuilds a sharp picture. DLSS needs an NVIDIA RTX card. All three are experimental.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/upscaler": "\"0\""
+          }
+        },
+        {
+          "label": "AMD FSR",
+          "set": {
+            "graphics/upscaler": "\"1\""
+          }
+        },
+        {
+          "label": "NVIDIA DLSS",
+          "set": {
+            "graphics/upscaler": "\"2\""
+          }
+        },
+        {
+          "label": "Intel XeSS",
+          "set": {
+            "graphics/upscaler": "\"3\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/upscaler": "\"0\""
+      }
+    },
+    {
+      "id": "upscaler_quality",
+      "label": "Upscaler quality",
+      "help": "How much smaller the game is drawn for the upscaler. Quality is the best balance.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Native",
+          "set": {
+            "graphics/upscaler_quality": "\"0\""
+          }
+        },
+        {
+          "label": "Quality",
+          "set": {
+            "graphics/upscaler_quality": "\"1\""
+          }
+        },
+        {
+          "label": "Balanced",
+          "set": {
+            "graphics/upscaler_quality": "\"2\""
+          }
+        },
+        {
+          "label": "Performance",
+          "set": {
+            "graphics/upscaler_quality": "\"3\""
+          }
+        },
+        {
+          "label": "Ultra performance",
+          "set": {
+            "graphics/upscaler_quality": "\"4\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/upscaler_quality": "\"1\""
+      }
+    },
+    {
+      "id": "look",
+      "label": "Colour look",
+      "help": "Original is the game's own colours.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "graphics/colour_look": "\"original\""
+          }
+        },
+        {
+          "label": "Film",
+          "set": {
+            "graphics/colour_look": "\"film\""
+          }
+        },
+        {
+          "label": "Vivid",
+          "set": {
+            "graphics/colour_look": "\"vivid\""
+          }
+        },
+        {
+          "label": "Dark",
+          "set": {
+            "graphics/colour_look": "\"dark\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/colour_look": "\"original\""
+      }
+    },
+    {
+      "id": "brightness",
+      "label": "Brightness",
+      "help": "1.00 is the game's own picture. Higher lifts dark scenes.",
+      "group": "Graphics",
+      "slider": {
+        "key": "graphics/brightness",
+        "min": 0.5,
+        "max": 2,
+        "step": 0.05,
+        "format": "%.2f"
+      },
+      "defaults": {
+        "graphics/brightness": "1.00"
+      }
+    },
+    {
+      "id": "hdr",
+      "label": "HDR",
+      "help": "For HDR screens with Windows HDR on: lights shine brighter.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/hdr": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "graphics/hdr": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/hdr": "false"
+      }
+    },
+    {
+      "id": "speakers",
+      "label": "Speakers",
+      "help": "Auto uses 5.1 surround when Windows' sound output is set up for it, stereo otherwise.",
+      "group": "Sound and controls",
+      "choices": [
+        {
+          "label": "Auto",
+          "set": {
+            "audio/speakers": "\"auto\""
+          }
+        },
+        {
+          "label": "Stereo",
+          "set": {
+            "audio/speakers": "\"stereo\""
+          }
+        },
+        {
+          "label": "5.1 surround",
+          "set": {
+            "audio/speakers": "\"5.1\""
+          }
+        }
+      ],
+      "defaults": {
+        "audio/speakers": "\"auto\""
+      }
+    },
+    {
+      "id": "vibration",
+      "label": "Vibration",
+      "help": "Controller rumble. 0 turns it off.",
+      "group": "Sound and controls",
+      "slider": {
+        "key": "input/vibration",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "input/vibration": "100"
+      }
+    },
+    {
+      "id": "keyboard",
+      "label": "Keyboard and mouse",
+      "help": "Play with the keyboard and mouse as well as a controller.",
+      "group": "Sound and controls",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "keyboard/enabled": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "keyboard/enabled": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "keyboard/enabled": "true"
+      }
+    },
+    {
+      "id": "renderer",
+      "label": "Renderer",
+      "help": "Direct3D 12 is the one tested most. Vulkan is for set-ups where Direct3D 12 doesn't work.",
+      "group": "Advanced",
+      "choices": [
+        {
+          "label": "Direct3D 12",
+          "set": {
+            "graphics/renderer": "\"0\""
+          }
+        },
+        {
+          "label": "Vulkan",
+          "set": {
+            "graphics/renderer": "\"1\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/renderer": "\"0\""
+      }
+    },
+    {
+      "id": "logging",
+      "label": "Logging",
+      "help": "How much the game writes to its log, for problem reports. Full makes large logs.",
+      "group": "Advanced",
+      "choices": [
+        {
+          "label": "Normal",
+          "set": {
+            "log/level": "\"normal\""
+          }
+        },
+        {
+          "label": "Detailed",
+          "set": {
+            "log/level": "\"detailed\""
+          }
+        },
+        {
+          "label": "Full diagnostic",
+          "set": {
+            "log/level": "\"full\""
+          }
+        }
+      ],
+      "defaults": {
+        "log/level": "\"normal\""
+      }
+    }
+  ],
+  "groups": [
+    {
+      "id": "Advanced",
+      "advanced": true
+    }
+  ],
+  "actions": [
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "help": "Texture packs: each goes in its own folder inside replace.",
+      "open": "mods"
+    },
+    {
+      "id": "saves",
+      "label": "Open Saves Folder",
+      "open": "saves"
+    },
+    {
+      "id": "screenshots",
+      "label": "Open Screenshots Folder",
+      "open": "screenshots"
+    },
+    {
+      "id": "shaders",
+      "label": "Clear Shader Cache",
+      "help": "Shaders the game has built. Clearing only helps if graphics look wrong after an update.",
+      "clear": "cache/shaders"
+    }
+  ],
+  "system": {
+    "windows": {
+      "version": "10",
+      "graphics": {
+        "d3d12": "11_0"
+      }
+    }
+  }
+}
