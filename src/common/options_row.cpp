@@ -6,9 +6,18 @@
 // last row (or up from its first) selects it and the game never sees that press; while it is selected up and down
 // leave it and A opens the settings. src/game/hooks.cpp follows the game's side: whether the Options screen is the
 // one in front and which of its rows is lit (pon::g_options_row).
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cfloat>
 #include <cmath>
 
 #include "app/app.h"
@@ -23,6 +32,8 @@ std::atomic<int> g_options_row{kOptionsHidden};
 std::atomic<bool> g_unlock_fps{false};
 std::atomic<uint32_t> g_menu_opened{0};
 std::atomic<uint32_t> g_accept_presses{0};
+std::atomic<int> g_main_item{-1};
+std::atomic<bool> g_quit_lit{false};
 
 namespace {
 constexpr int kRows = 5;           // the game's own rows
@@ -69,9 +80,79 @@ void HoldOver(int port, input::Pad& p) {
 }
 }  // namespace
 
+namespace {
+// "Quit": a fourth item in the main menu (Start, Load Game, Options), drawn bottom right where the menu has room. The
+// game's three go Start, Load Game, Options with down (right from Load Game is Start) and down does nothing at
+// Options, so down or right from Options selects Quit and up or left goes back; A or Start on it closes the game as
+// the window's close button does. Those presses are kept from the game, like the Options row's.
+struct MenuHeld {
+    bool up = false, down = false, left = false, right = false, accept = false;
+};
+MenuHeld g_menu_kept[4];
+bool g_menu_was[4][5];
+
+bool MenuShowing() { return g_main_item.load() >= 0 && !app::OverlayOpen(); }
+
+void QuitPad(int port, input::Pad& p) {
+    const bool now[5] = {(p.buttons & 1) || p.ly > 20000, (p.buttons & 2) || p.ly < -20000, (p.buttons & 4) || p.lx < -20000,
+                         (p.buttons & 8) || p.lx > 20000, p.analog[0] > 30 || (p.buttons & 0x10)};
+    bool pressed[5];
+    for (int i = 0; i < 5; i++) pressed[i] = now[i] && !g_menu_was[port][i], g_menu_was[port][i] = now[i];
+    MenuHeld& k = g_menu_kept[port];
+    if (!now[0]) k.up = false;
+    if (!now[1]) k.down = false;
+    if (!now[2]) k.left = false;
+    if (!now[3]) k.right = false;
+    if (!now[4]) k.accept = false;
+    if (!MenuShowing()) {
+        g_quit_lit = false;
+    } else if (!g_quit_lit.load()) {
+        if (g_main_item.load() == 2) {
+            if (pressed[1]) g_quit_lit = true, k.down = true;
+            else if (pressed[3]) g_quit_lit = true, k.right = true;
+        }
+    } else {
+        if (pressed[0]) g_quit_lit = false, k.up = true;
+        else if (pressed[2]) g_quit_lit = false, k.left = true;
+        else if (pressed[4]) {
+            k.accept = true;
+            LOGI("menu: Quit chosen in the main menu");
+            PostMessageW(static_cast<HWND>(app::Window()), WM_CLOSE, 0, 0);
+        }
+        // nothing of the pad's moves the game's menu while Quit is the lit item
+        if (now[0]) k.up = true;
+        if (now[1]) k.down = true;
+        if (now[2]) k.left = true;
+        if (now[3]) k.right = true;
+        if (now[4]) k.accept = true;
+    }
+    if (k.up) {
+        p.buttons &= uint16_t(~1u);
+        if (p.ly > 0) p.ly = 0;
+    }
+    if (k.down) {
+        p.buttons &= uint16_t(~2u);
+        if (p.ly < 0) p.ly = 0;
+    }
+    if (k.left) {
+        p.buttons &= uint16_t(~4u);
+        if (p.lx < 0) p.lx = 0;
+    }
+    if (k.right) {
+        p.buttons &= uint16_t(~8u);
+        if (p.lx > 0) p.lx = 0;
+    }
+    if (k.accept) {
+        p.analog[0] = 0;
+        p.buttons &= uint16_t(~0x10u);
+    }
+}
+}  // namespace
+
 void OptionsPad(int port, input::Pad& p) {
     if (port < 0 || port > 3) return;
     HoldOver(port, p);
+    QuitPad(port, p);
     const bool up = (p.buttons & 1) || p.ly > 20000, down = (p.buttons & 2) || p.ly < -20000;
     const bool accept = p.analog[0] > 30 || (p.buttons & 0x10);  // A or Start
     const bool up_now = up && !g_was_up[port], down_now = down && !g_was_down[port], accept_now = accept && !g_was_accept[port];
@@ -149,7 +230,54 @@ void Box(ImDrawList* dl, ImVec2 c, float half, float a, bool lit, float wide) {
 }
 }  // namespace
 
+namespace {
+ImFont* g_menu_font = nullptr;
+
+void QuitUi() {
+    using clock = std::chrono::steady_clock;
+    static clock::time_point last = clock::now();
+    static float shown = 0, lit = 0;  // 0..1: the item faded in, and lit
+    const clock::time_point now = clock::now();
+    const float dt = std::min(std::chrono::duration<float>(now - last).count(), 0.1f);
+    last = now;
+    const bool show = MenuShowing();
+    shown = std::clamp(shown + (show ? dt / 0.30f : -dt / 0.15f), 0.0f, 1.0f);
+    lit = std::clamp(lit + (g_quit_lit.load() ? dt : -dt) / 0.10f, 0.0f, 1.0f);
+    if (shown <= 0) return;
+    if (!g_menu_font) {
+        ImFontAtlas* atlas = ImGui::GetIO().Fonts;
+        g_menu_font = atlas->AddFontFromFileTTF("C:\\Windows\\Fonts\\arialbd.ttf");  // near the menu's narrow bold face
+        if (!g_menu_font) g_menu_font = ImGui::GetFont();
+    }
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float aspect = app::FrameAspect();
+    float h = vp->Size.y, w = h * aspect;
+    if (w > vp->Size.x) w = vp->Size.x, h = w / aspect;
+    const float wide = w / (h * 4.0f / 3.0f);
+    const float x0 = vp->Pos.x + (vp->Size.x - w) * 0.5f, y0 = vp->Pos.y + (vp->Size.y - h) * 0.5f;
+    // the game's items, in shares of the picture: Start's left edge is at 0.647 across and Options' top at 0.733
+    // down; unlit capitals are 0.045 of the height tall, a lit item a fifth larger about its middle
+    const float base = h * 0.056f, squeeze = 0.78f * wide;
+    const float size = base * (1.0f + 0.2f * lit);
+    const float width0 = g_menu_font->CalcTextSizeA(base, FLT_MAX, 0, "QUIT").x * squeeze;
+    const float cx = x0 + w * 0.647f + width0 * 0.5f, cy = y0 + h * 0.729f + base * 0.5f;
+    const float width = width0 * size / base;
+    const ImVec2 at(cx - width * 0.5f, cy - size * 0.5f);
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    // unlit: white at half strength; lit: the menu's pale yellow, with a dark soft edge
+    const float a = shown;
+    for (int i = 0; i < 8; i++) {
+        const float r = size * 0.05f, ang = 0.785398f * float(i);
+        NarrowText(dl, g_menu_font, size, ImVec2(at.x + std::cos(ang) * r * wide, at.y + std::sin(ang) * r),
+                   IM_COL32(0, 0, 0, int((30 + 50 * lit) * a)), "QUIT", squeeze);
+    }
+    const int blue = int(255 - 75 * lit), alpha = int((127 + 128 * lit) * a);
+    NarrowText(dl, g_menu_font, size, at, IM_COL32(255, 255, blue, alpha), "QUIT", squeeze);
+}
+}  // namespace
+
 void OptionsUi(double) {
+    QuitUi();
     using clock = std::chrono::steady_clock;
     static clock::time_point since;
     static bool was = false;

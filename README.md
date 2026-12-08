@@ -54,6 +54,11 @@ What this game needed beyond the SDK:
   Widescreen correction, Display mode, Resolution and Frame rate cap (`GameInfo::live_settings`, `live_settings_first`), which take
   effect at once (`app::ApplyDisplay`). Resolution lists the main screen's sizes; the settings file keeps width and
   height.
+- Quit (`QuitPad`, `QuitUi` in `src/common/options_row.cpp`, `FollowMainMenu` in `src/game/hooks.cpp`): a fourth item
+  in the main menu, bottom right, drawn over the game's picture in the items' style. Down or right from Options
+  selects it, up or left goes back, and A or Start closes the game as the window's close button does (exit code 0).
+  The hook reads the lit item from the start screen file's timeline frame (+0xC: 6 Start, 0xB Load Game, 0x10
+  Options) and shows Options unlit while Quit is the lit item. Seen in a scripted run (`tools/pad/menu_quit.txt`).
 - Widescreen (`HoldWide` in `src/game/hooks.cpp`): the game has its own widescreen switch among its options
   (0x2EF5A4; `sub_000A748E` works out the pixel shape from it, 1.777 against 1.2121). The hooks hold it at the
   port's setting every frame, so the game draws the world for the wide frame and chooses what is in view for it.

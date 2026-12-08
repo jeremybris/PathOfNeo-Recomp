@@ -18,6 +18,11 @@ extern std::atomic<bool> g_unlock_fps;
 extern std::atomic<uint32_t> g_menu_opened;
 // counts presses of A or Start as the game gets them (OptionsPad), for the start-up notice (src/game/hooks.cpp)
 extern std::atomic<uint32_t> g_accept_presses;
+// The main menu's lit item as the game has it (0 Start, 1 Load Game, 2 Options), or -1 when the main menu is not the
+// screen in front; written by the game's thread each frame (src/game/hooks.cpp). For the Quit item drawn into it
+extern std::atomic<int> g_main_item;
+// Quit is the main menu's lit item: the game's own lit one (Options) is shown unlit meanwhile (src/game/hooks.cpp)
+extern std::atomic<bool> g_quit_lit;
 // the Bloom setting (bloom.cpp): how sharp the game's glow is drawn, or not at all
 constexpr uint32_t kBloomOff = 0, kBloomOriginal = 1, kBloomHigh = 2, kBloomVeryHigh = 3;
 extern std::atomic<uint32_t> g_bloom;

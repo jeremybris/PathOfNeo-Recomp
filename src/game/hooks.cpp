@@ -375,6 +375,75 @@ X86_FUNC(sub_000A7F44) {
     if (g_world_held) ctx.eax = 0;
 }
 
+// The main menu, for the "Quit" item drawn into it (src/common/options_row.cpp). The start screen's Louie file is put
+// on the screen without a number, with the game's state (0x30B910) at 12; the frame its timeline stands at is at its
+// +0xC: 1 is the Autosave notice, 6 Start lit, 0xB Load Game, 0x10 Options, and the frames between are the lit mark
+// going from one to the next (2..6 to Start, 7..0xB to Load Game, 0xC..0x10 to Options).
+//
+// While Quit is the lit item the game's own lit one (Options) is shown unlit: its letters are records of 0x70 bytes
+// in the file's memory, with the letter's height at +0x10 and its colour at +0x18, 0xFFFFA0FF lit and 0xFFFFFF7F
+// unlit. The lit ones are looked for once when Quit is selected and written as unlit until it no longer is.
+// The game sets the letters again each frame before it draws them, so they are written where its frame's drawing
+// starts (0x15B7F1) as well as at the frame's end.
+namespace {
+constexpr uint32_t kLit = 0xFFFFA0FF, kUnlit = 0xFFFFFF7F, kLitHeight = 0x3D91EB86;
+std::vector<uint32_t> g_dimmed;  // the colours written
+bool g_dim = false;
+
+void DimLit(uint8_t* base) {
+    if (!g_dim) return;
+    for (uint32_t at : g_dimmed)
+        if (mem::IsCommitted(at & ~0xFFFu) && *(uint32_t*)(base + at) == kLit) *(uint32_t*)(base + at) = kUnlit;
+    // the letters as the game has already laid them out for this frame: a table in its own data, each with its
+    // colour as four floats (red, green, blue, alpha): 1, 1, 0.625, 1 lit and 1, 1, 1, 0.492 unlit
+    uint32_t* w = (uint32_t*)(base + 0x350000);
+    for (uint32_t i = 0; i + 3 < 0x10000 / 4; i++)
+        if (w[i] == 0x3F800000 && w[i + 1] == 0x3F800000 && w[i + 2] == 0x3F200000 && w[i + 3] == 0x3F800000)
+            w[i + 2] = 0x3F800000, w[i + 3] = 0x3EFC0000;
+}
+}  // namespace
+
+extern "C" void __imp__sub_0015B7F1(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_0015B7F1) {
+    DimLit(base);
+    __imp__sub_0015B7F1(ctx, base);
+}
+
+static void FollowMainMenu(uint8_t* base, uint32_t mgr) {
+    std::vector<uint32_t>& dimmed = g_dimmed;
+    int item = -1;
+    if (mgr && !g_shown.empty() && *(uint32_t*)(base + 0x30B910) == 12) {
+        uint32_t file = g_shown.back();
+        bool numbered = false;
+        for (const Linked& l : g_numbers)
+            if (l.file == file) numbered = true;
+        if (!numbered && Mapped(file, 0x20)) {
+            uint32_t frame = *(uint32_t*)(base + file + 0xC);
+            if (frame >= 2 && frame <= 0x10) item = frame <= 6 ? 0 : frame <= 0xB ? 1 : 2;
+        }
+    }
+    if (pon::g_main_item.exchange(item) != item && std::getenv("PON_MENU_LOG")) LOGI("main menu: item %d", item);
+    const bool dim = item == 2 && pon::g_quit_lit.load();
+    if (dim && dimmed.empty()) {
+        for (uint32_t page = 0x400000; page < 0x03F00000; page += 0x1000) {
+            if (!mem::IsCommitted(page)) continue;
+            const uint32_t* w = (const uint32_t*)(base + page);
+            for (uint32_t i = 2; i < 1024; i++)
+                if (w[i] == kLit && w[i - 2] == kLitHeight) dimmed.push_back(page + i * 4);
+        }
+        if (std::getenv("PON_MENU_LOG")) LOGI("main menu: %zu lit letters shown unlit", dimmed.size());
+    }
+    g_dim = dim;
+    if (dim) {
+        DimLit(base);
+    } else if (!dimmed.empty()) {
+        for (uint32_t at : dimmed)
+            if (mem::IsCommitted(at & ~0xFFFu) && *(uint32_t*)(base + at) == kUnlit && *(uint32_t*)(base + at - 8) == kLitHeight)
+                *(uint32_t*)(base + at) = kLit;
+        dimmed.clear();
+    }
+}
+
 static void FollowOptions(uint8_t* base) {
     HoldWorldHidden(base);
     int row = pon::kOptionsHidden;
@@ -403,5 +472,6 @@ static void FollowOptions(uint8_t* base) {
             }
         }
     }
+    FollowMainMenu(base, mgr);
     if (pon::g_options_row.exchange(row) != row && std::getenv("PON_MENU_LOG")) LOGI("options: row %d", row);
 }
