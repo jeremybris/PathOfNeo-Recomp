@@ -4,6 +4,8 @@ An unofficial native PC port of the original Xbox version of The Matrix: Path of
 
 This port was created using the [Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp) tool.
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 > [!NOTE]
 > This project does not include any game assets. You must provide the files from your own legally acquired copy of the game to install or build.
 
@@ -129,6 +131,22 @@ dependencies when the build folder's path is long.
 - Run `PathOfNeo.exe`.
 - Recomp settings can be adjusted in the game: Options, then Recomp Settings (or F10, or Back + Start on a
   controller). They are kept in `settings.toml` beside the exe.
+
+### With RecompLauncher
+
+The release has a `recomplauncher.json` for [RecompLauncher](https://recomplauncher.com): pick your disc image
+(.iso) or the folder with `default.xbe` there and press Play. Started that way, the game keeps everything it writes
+in the `recompdata` folder inside its own folder (settings, saves, logs, screenshots, texture packs and the shader
+cache) through the options below, and the launcher shows the main settings on the game's page. Windows only; it has
+not been tried through Proton on Linux or the Steam Deck.
+
+The same options work without a launcher: `--game <iso or folder>`, `--config <file>`, `--saves <folder>`,
+`--log <file>`, `--shader-cache <folder>`, `--screenshots <folder>`, `--textures <folder>` and `--no-dialogs`
+(problems end the game with an exit code instead of a message box). Without them nothing changes: the game is read
+from `assets` and everything is kept beside the exe.
+
+`release.bat` packs `PathOfNeo-Windows-x64.zip` (`release.bat 1.2.0` for `PathOfNeo-v1.2.0-Windows-x64.zip`) with
+`recomplauncher.json` at its top.
 
 ## Features
 
