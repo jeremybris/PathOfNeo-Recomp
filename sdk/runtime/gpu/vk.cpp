@@ -595,8 +595,11 @@ private:
     // the screen pass's hdr row (Direct3D 12's: on, paper white, peak over paper), for the swapchain blits only
     void HdrConstants(float c[32]) const {
         c[12] = hdr_ ? 1.0f : 0.0f;
-        c[13] = hdr_paper_;
-        c[14] = hdr_peak_ / hdr_paper_;
+        // [graphics] hdr_paper_white and hdr_peak, in nits (scRGB's unit is 80)
+        const float paper = float(std::clamp<uint32_t>(app::Get().hdr_paper_white, 80, 500)) / 80.0f;
+        const float peak = float(std::clamp<uint32_t>(app::Get().hdr_peak, 400, 4000)) / 80.0f;
+        c[13] = paper;
+        c[14] = std::max(peak, paper) / paper;
     }
     bool MakeUiBackend();
     bool bias_unorm_ = false;  // VK_EXT_depth_bias_control's forced 24-bit unit (D16)

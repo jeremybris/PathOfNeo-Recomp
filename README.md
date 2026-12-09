@@ -81,6 +81,15 @@ What this game needed beyond the SDK:
   and Very High give those buffers the console's size, the picture's scale (as before the setting; the default) or
   twice that, through the renderer's extension (`gpu::Extension::MakeTarget`; a change remakes the targets).
   Seen on the main menu with each; the difference between the three sizes is slight there.
+- HDR (`graphics.hdr`, `graphics.hdr_paper_white`, `graphics.hdr_peak`; `sdk/runtime/gpu/d3d12.cpp`): the runtime's
+  HDR picture (an FP16 scRGB swap chain on a screen with Windows HDR on, the frame's last pass raising the brightest
+  parts) is in Recomp Settings with two sliders: paper white (80 to 500 nits, 200 by default: normal scenes, menus
+  and the HUD) and peak brightness (400 to 4000 nits, 1000 by default: the brightest highlights). With Direct3D 12
+  all three take effect at once: `ResizeSwap` changes the back buffers' format and makes Dear ImGui's pipeline
+  again. With Vulkan or frame generation, HDR itself waits for the next start. The port's own drawing (Recomp
+  Settings, the Quit item) is not adjusted by the sliders. Run on an HDR screen (Windows HDR on), started with HDR on and
+  switched on and off while running; the HDR picture itself was only judged from window captures, which do not
+  show HDR brightness.
 - The Options row's tracking: which Louie file is on the screen is followed at the manager's two steps
   (`sub_00145A2D` puts one on, `sub_00145AB5` takes one off). Reading the manager's waiting file once a frame
   missed removals, and the row stayed on the main menu after Options, Audio, back, back

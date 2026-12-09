@@ -578,7 +578,7 @@
     {
       "id": "hdr",
       "label": "HDR",
-      "help": "For HDR screens with Windows HDR on: lights shine brighter.",
+      "help": "For HDR screens with Windows HDR on: lights shine brighter. Can also be switched while playing, in Recomp Settings.",
       "group": "Graphics",
       "choices": [
         {
@@ -596,6 +596,38 @@
       ],
       "defaults": {
         "graphics/hdr": "false"
+      }
+    },
+    {
+      "id": "hdr_paper_white",
+      "label": "HDR paper white (nits)",
+      "help": "With HDR on: how bright normal scenes, menus and the HUD are. Lower it in a dark room.",
+      "group": "Graphics",
+      "slider": {
+        "key": "graphics/hdr_paper_white",
+        "min": 80,
+        "max": 500,
+        "step": 10,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "graphics/hdr_paper_white": "200"
+      }
+    },
+    {
+      "id": "hdr_peak",
+      "label": "HDR peak brightness (nits)",
+      "help": "With HDR on: how bright the brightest highlights are. Set it to your screen's peak brightness.",
+      "group": "Graphics",
+      "slider": {
+        "key": "graphics/hdr_peak",
+        "min": 400,
+        "max": 4000,
+        "step": 50,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "graphics/hdr_peak": "1000"
       }
     },
     {

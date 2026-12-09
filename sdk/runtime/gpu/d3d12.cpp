@@ -694,6 +694,7 @@ private:
     void FinishCapture(const Surface& front);
     void StartCapture();
     void ResizeSwap();
+    void InitUi();      // Dear ImGui's Direct3D 12 side, for the back buffer's format
     uint32_t resize_failed_w_ = 0, resize_failed_h_ = 0;
     void UploadGammaRamp();
     void DrawFrame(Target* t, uint32_t bi);
@@ -1020,8 +1021,7 @@ private:
     // [graphics] hdr on an HDR screen: an FP16 scRGB swap chain, the frame blit raising highlights
     DXGI_FORMAT bb_fmt_ = DXGI_FORMAT_B8G8R8A8_UNORM;
     bool hdr_ = false;
-    float hdr_paper_ = 200.0f / 80.0f;  // normal scenes and the HUD at 200 nits, in scRGB units
-    float hdr_peak_ = 600.0f / 80.0f;   // the screen's peak, read from it
+    bool hdr_asked_ = false;  // the setting as last acted on (ResizeSwap follows a change)
     bool HdrScreen(HWND hwnd, float& max_nits);
     uint64_t presents_ = 0;
     double fps_ = 0;
@@ -1042,36 +1042,7 @@ bool D3D12Backend::Init(uint32_t width, uint32_t height) {
     StartWarmUp();
     CreateFrames();
     CreateGammaLut();
-    {   // Dear ImGui 1.93: an InitInfo, and its textures (the font atlas, which may grow) take descriptors from a small
-        // pool in ui_heap_ (kUiDescriptors slots, handed out in turn and given back)
-        ImGui_ImplDX12_InitInfo ii;
-        ii.Device = dev_.Get();
-        ii.CommandQueue = queue_.Get();
-        ii.NumFramesInFlight = kFrames;
-        ii.RTVFormat = bb_fmt_;
-        ii.DSVFormat = DXGI_FORMAT_UNKNOWN;
-        ii.UserData = this;
-        ii.SrvDescriptorHeap = ui_heap_.Get();
-        ii.SrvDescriptorAllocFn = [](ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HANDLE* cpu, D3D12_GPU_DESCRIPTOR_HANDLE* gpu) {
-            auto* self = static_cast<D3D12Backend*>(info->UserData);
-            UINT inc = self->dev_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-            int slot = -1;
-            for (int i = 0; i < kUiDescriptors; i++) if (!self->ui_used_[i]) { slot = i; break; }
-            if (slot < 0) slot = 0;  // (never expected: a handful of textures at most)
-            self->ui_used_[slot] = true;
-            *cpu = info->SrvDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
-            *gpu = info->SrvDescriptorHeap->GetGPUDescriptorHandleForHeapStart();
-            cpu->ptr += SIZE_T(slot) * inc;
-            gpu->ptr += UINT64(slot) * inc;
-        };
-        ii.SrvDescriptorFreeFn = [](ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HANDLE cpu, D3D12_GPU_DESCRIPTOR_HANDLE) {
-            auto* self = static_cast<D3D12Backend*>(info->UserData);
-            UINT inc = self->dev_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-            SIZE_T i = (cpu.ptr - info->SrvDescriptorHeap->GetCPUDescriptorHandleForHeapStart().ptr) / inc;
-            if (i < SIZE_T(kUiDescriptors)) self->ui_used_[i] = false;
-        };
-        ImGui_ImplDX12_Init(&ii);
-    }
+    InitUi();
     LoadSettings();
     Begin();
     LOGI("d3d12: %ux%u guest, %ux%u window, render scale %.3f (%.2f across)", width, height, bb_w_, bb_h_, scale_,
@@ -1165,6 +1136,38 @@ bool D3D12Backend::CreateDevice() {
     return true;
 }
 
+void D3D12Backend::InitUi() {
+    // Dear ImGui 1.93: an InitInfo, and its textures (the font atlas, which may grow) take descriptors from a small
+    // pool in ui_heap_ (kUiDescriptors slots, handed out in turn and given back)
+    ImGui_ImplDX12_InitInfo ii;
+    ii.Device = dev_.Get();
+    ii.CommandQueue = queue_.Get();
+    ii.NumFramesInFlight = kFrames;
+    ii.RTVFormat = bb_fmt_;
+    ii.DSVFormat = DXGI_FORMAT_UNKNOWN;
+    ii.UserData = this;
+    ii.SrvDescriptorHeap = ui_heap_.Get();
+    ii.SrvDescriptorAllocFn = [](ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HANDLE* cpu, D3D12_GPU_DESCRIPTOR_HANDLE* gpu) {
+        auto* self = static_cast<D3D12Backend*>(info->UserData);
+        UINT inc = self->dev_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        int slot = -1;
+        for (int i = 0; i < kUiDescriptors; i++) if (!self->ui_used_[i]) { slot = i; break; }
+        if (slot < 0) slot = 0;  // (never expected: a handful of textures at most)
+        self->ui_used_[slot] = true;
+        *cpu = info->SrvDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+        *gpu = info->SrvDescriptorHeap->GetGPUDescriptorHandleForHeapStart();
+        cpu->ptr += SIZE_T(slot) * inc;
+        gpu->ptr += UINT64(slot) * inc;
+    };
+    ii.SrvDescriptorFreeFn = [](ImGui_ImplDX12_InitInfo* info, D3D12_CPU_DESCRIPTOR_HANDLE cpu, D3D12_GPU_DESCRIPTOR_HANDLE) {
+        auto* self = static_cast<D3D12Backend*>(info->UserData);
+        UINT inc = self->dev_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        SIZE_T i = (cpu.ptr - info->SrvDescriptorHeap->GetCPUDescriptorHandleForHeapStart().ptr) / inc;
+        if (i < SIZE_T(kUiDescriptors)) self->ui_used_[i] = false;
+    };
+    ImGui_ImplDX12_Init(&ii);
+}
+
 bool D3D12Backend::CreateSwapChain(HWND hwnd) {
     RECT rc;
     GetClientRect(hwnd, &rc);
@@ -1174,7 +1177,8 @@ bool D3D12Backend::CreateSwapChain(HWND hwnd) {
     sd.Width = bb_w_;
     sd.Height = bb_h_;
     float nits = 0;
-    hdr_ = app::Get().hdr && HdrScreen(hwnd, nits);
+    hdr_asked_ = app::Get().hdr;
+    hdr_ = hdr_asked_ && HdrScreen(hwnd, nits);
     if (app::Get().hdr && !hdr_) LOGR("d3d12: HDR is on in the settings, but this screen has HDR off (or none): the normal picture");
     bb_fmt_ = hdr_ ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_B8G8R8A8_UNORM;
     sd.Format = bb_fmt_;
@@ -1229,12 +1233,8 @@ bool D3D12Backend::CreateSwapChain(HWND hwnd) {
         constexpr DXGI_COLOR_SPACE_TYPE kScRgb = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
         if (SUCCEEDED(swap_->CheckColorSpaceSupport(kScRgb, &support)) &&
             (support & DXGI_SWAP_CHAIN_COLOR_SPACE_SUPPORT_FLAG_PRESENT) && SUCCEEDED(swap_->SetColorSpace1(kScRgb))) {
-            // a screen that reports less than twice paper white still gets some headroom; very bright ones are held
-            // to 1000 nits, past which the 2003 picture only glares
-            float peak = std::clamp(nits, 400.0f, 1000.0f);
-            hdr_peak_ = peak / 80.0f;
-            LOGR("d3d12: HDR on (screen peak %.0f nits, highlights up to %.0f, normal scenes at %.0f)", nits, peak,
-                 hdr_paper_ * 80.0f);
+            LOGR("d3d12: HDR on (the screen reports a peak of %.0f nits; highlights up to %u, normal scenes at %u)", nits,
+                 app::Get().hdr_peak, app::Get().hdr_paper_white);
         } else {
             LOGR("d3d12: HDR could not be set up on this screen: the normal picture");
             // frame generation readied for the format change first (FSR's context, made for the old format, made
@@ -1256,9 +1256,15 @@ bool D3D12Backend::CreateSwapChain(HWND hwnd) {
 
 // the window's screen shows HDR (Windows HDR on): max_nits its peak brightness
 bool D3D12Backend::HdrScreen(HWND hwnd, float& max_nits) {
+    // (tests: the HDR picture's path on a screen without HDR)
+    if (std::getenv("ATHELAS_HDR_TEST")) {
+        max_nits = 1000;
+        return true;
+    }
     HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+    // a factory made now: one made before Windows HDR was switched still reports the screen as it was
     ComPtr<IDXGIFactory1> f1;
-    if (FAILED(factory_.As(&f1))) return false;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&f1)))) return false;
     ComPtr<IDXGIAdapter1> ad;
     for (UINT a = 0; f1->EnumAdapters1(a, &ad) != DXGI_ERROR_NOT_FOUND; a++) {
         ComPtr<IDXGIOutput> out;
@@ -2323,11 +2329,14 @@ void D3D12Backend::Blit(ID3D12Resource* src, DXGI_FORMAT fmt, const float uvrect
     const app::Settings& st = app::Get();
     uint32_t li = std::min<uint32_t>(g_colour_look, std::size(kLooks) - 1);
     const ColourLook& L = kLooks[li];
+    // [graphics] hdr_paper_white and hdr_peak, in nits (scRGB's unit is 80): they follow the menu at once
+    const float hdr_paper = float(std::clamp<uint32_t>(st.hdr_paper_white, 80, 500)) / 80.0f;
+    const float hdr_peak = std::max(float(std::clamp<uint32_t>(st.hdr_peak, 400, 4000)) / 80.0f, hdr_paper);
     float strength = o.look && li ? std::min(st.look_strength, 100u) / 100.0f : 0.0f;
     float c[32] = {uvrect[0], uvrect[1], uvrect[2], uvrect[3],
                    o.gamma ? 1.0f : 0.0f, o.alpha ? 1.0f : 0.0f, float(o.taps), o.mul,
                    o.sharpen, o.texel[0], o.texel[1], 0,
-                   o.hdr ? 1.0f : 0.0f, hdr_paper_, hdr_peak_ / hdr_paper_, 0,
+                   o.hdr ? 1.0f : 0.0f, hdr_paper, hdr_peak / hdr_paper, 0,
                    L.contrast, L.pivot, L.sat, L.vibrance,
                    L.gamma, strength, 0, 0,
                    L.shadow[0], L.shadow[1], L.shadow[2], 0,
@@ -4770,8 +4779,23 @@ void D3D12Backend::ResizeSwap() {
     if (IsIconic(hwnd) || rc.right - rc.left <= 0 || rc.bottom - rc.top <= 0) return;
     uint32_t w = uint32_t(rc.right - rc.left);
     uint32_t h = uint32_t(rc.bottom - rc.top);
-    if (w == bb_w_ && h == bb_h_) return;
-    if (w == resize_failed_w_ && h == resize_failed_h_) return;  // already refused at this size: not every frame
+    // [graphics] hdr changed in the menu: the back buffers change format with it (FP16 scRGB, or the normal 8 bit)
+    bool to_hdr = hdr_;
+    if (app::Get().hdr != hdr_asked_) {
+        hdr_asked_ = app::Get().hdr;
+        float nits = 0;
+        if (up::FgActive()) {
+            LOGR("d3d12: HDR %s: with frame generation it takes effect at the next start", hdr_asked_ ? "on" : "off");
+        } else {
+            to_hdr = hdr_asked_ && HdrScreen(hwnd, nits);
+            if (hdr_asked_ && !to_hdr)
+                LOGR("d3d12: HDR is on in the settings, but this screen has HDR off (or none): the normal picture");
+        }
+    }
+    const bool hdr_change = to_hdr != hdr_;
+    if (w == bb_w_ && h == bb_h_ && !hdr_change) return;
+    if (w == resize_failed_w_ && h == resize_failed_h_ && !hdr_change) return;  // already refused at this size: not every frame
+    const DXGI_FORMAT fmt = to_hdr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_B8G8R8A8_UNORM;
     Flush();
     for (auto& f : frames_) {
         if (f.fence) WaitFence(f.fence);
@@ -4779,7 +4803,7 @@ void D3D12Backend::ResizeSwap() {
     // frame generation readied for the new size first (its work on the old buffers done, the GPU idle above)
     if (up::FgActive()) up::FgResize();
     for (auto& b : bb_) b.Reset();
-    HRESULT hr = swap_->ResizeBuffers(kFrames, w, h, bb_fmt_, sc_flags_);   // (the flags it was made with)
+    HRESULT hr = swap_->ResizeBuffers(kFrames, w, h, fmt, sc_flags_);   // (the flags it was made with)
     if (hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET || hr == DXGI_ERROR_DEVICE_HUNG) DeviceLost("resize", hr);
     if (FAILED(hr)) {
         // the old buffers stay: keep drawing at the old size
@@ -4791,6 +4815,19 @@ void D3D12Backend::ResizeSwap() {
         return;
     }
     resize_failed_w_ = resize_failed_h_ = 0;
+    if (hdr_change) {
+        const HRESULT cs = swap_->SetColorSpace1(to_hdr ? DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709
+                                                        : DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
+        if (FAILED(cs)) LOGW("d3d12: the screen's colour space could not be set (%08lX)", static_cast<unsigned long>(cs));
+        bb_fmt_ = fmt;
+        hdr_ = to_hdr;
+        // the menu's pipeline is made for the back buffer's format: made again (the GPU is idle here)
+        std::lock_guard lock(app::UiLock());
+        ImGui_ImplDX12_Shutdown();
+        InitUi();
+        LOGR("d3d12: HDR %s (highlights up to %u nits, normal scenes at %u)", to_hdr ? "on" : "off", app::Get().hdr_peak,
+             app::Get().hdr_paper_white);
+    }
     CreateBackBufferViews();
     bb_w_ = w;
     bb_h_ = h;

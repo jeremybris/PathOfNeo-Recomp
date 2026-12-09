@@ -102,7 +102,9 @@ struct Settings {
     // start. 0 off, 1 on (an older file's true reads as on)
     uint32_t frame_generation = 0;
     uint32_t frame_generation_frames = 2;  // 2x, 3x, 4x: the drawn frame and 1-3 made up (3x and 4x with DLSS on RTX 50, XeSS on Intel)
-    bool hdr = false;                      // HDR output on an HDR screen (Windows HDR on), read at start
+    bool hdr = false;                      // HDR output on an HDR screen (Windows HDR on); Direct3D 12 follows it at once
+    uint32_t hdr_paper_white = 200;        // nits: how bright normal scenes, menus and the HUD are shown in HDR
+    uint32_t hdr_peak = 1000;              // nits: how bright the brightest highlights are shown in HDR
     uint32_t renderer = 0;                 // 0 Direct3D 12, 1 Vulkan (Direct3D 12 if it can't start), read at start
     uint32_t colour_look = 0;              // 0 original, 1 film, 2 vivid, 3 dark fantasy
     uint32_t look_strength = 100;          // 0 to 100, how much of the look

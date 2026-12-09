@@ -112,8 +112,17 @@ std::vector<cfg::Desc> SettingsList() {
          nullptr, nullptr, 50, 200, {}, nullptr, &s.brightness},
         {"graphics", "hdr", Type::Bool, "HDR",
          "For HDR screens with Windows HDR on: fire, sky and lights shine brighter. The game was made for normal "
-         "screens, so this brightens what it drew rather than adding detail. On other screens the picture stays as it is.",
+         "screens, so this brightens what it drew rather than adding detail. On other screens the picture stays as it "
+         "is. With Vulkan or frame generation it takes effect at the next start.",
          &s.hdr},
+        {"graphics", "hdr_paper_white", Type::Int, "HDR paper white (nits)",
+         "With HDR on: how bright normal scenes, menus and the HUD are. 200 suits most rooms; lower it in a dark "
+         "room, raise it in a bright one.",
+         nullptr, &s.hdr_paper_white, nullptr, 80, 500},
+        {"graphics", "hdr_peak", Type::Int, "HDR peak brightness (nits)",
+         "With HDR on: how bright the brightest highlights (fire, sky, glows) are. Set it to your screen's peak "
+         "brightness; higher than the screen can show only loses detail in the highlights.",
+         nullptr, &s.hdr_peak, nullptr, 400, 4000},
         {"graphics", "renderer", Type::Choice, "Renderer",
          "Direct3D 12 is recommended: it has the upscalers and frame generation, and it's the one tested most. Vulkan "
          "is there for set-ups where Direct3D 12 doesn't work (some Wine and Mac set-ups); it isn't recommended "
