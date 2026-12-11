@@ -22,7 +22,10 @@
       "check": {
         "file": "default.xbe",
         "xdvdfs": "default.xbe"
-      }
+      },
+      "dumps": [
+        { "name": "USA (trimmed xiso)", "size": 4780261376, "crc32": "97e66877" }
+      ]
     }
   ],
   "start": {
