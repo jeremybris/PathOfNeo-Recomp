@@ -23,6 +23,8 @@ extern std::atomic<uint32_t> g_accept_presses;
 extern std::atomic<int> g_main_item;
 // Quit is the main menu's lit item: the game's own lit one (Options) is shown unlit meanwhile (src/game/hooks.cpp)
 extern std::atomic<bool> g_quit_lit;
+// "Resume at the last checkpoint" (game_info.cpp): a level starts where its last checkpoint was (src/game/hooks.cpp)
+extern bool g_resume_checkpoint;
 // the Bloom setting (bloom.cpp): how sharp the game's glow is drawn, or not at all
 constexpr uint32_t kBloomOff = 0, kBloomOriginal = 1, kBloomHigh = 2, kBloomVeryHigh = 3;
 extern std::atomic<uint32_t> g_bloom;

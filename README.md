@@ -82,6 +82,20 @@ What this game needed beyond the SDK:
   count frames instead of time. One that did: the camera behind the player (CFollowCamera2's update, 0x55471) turns
   by the right stick times degrees a frame (0x284DD8 across, 0x284E54 up and down), 4.8 times as fast at 144; both
   now follow the step. Checked by hand at 144. The other cameras (target lock, flight, turret) were not looked at.
+  More that did (12 Dec), each found on the window washers' lift of the scaffolding level, whose rail stayed up above
+  30 so the last step could not be climbed: (1) the lift's own code (0x1898F, state at 0x2CD714) starts the rails'
+  animation whenever their frame is 0 as a whole number, and comes back every frame while the lift stands; above 30
+  the rails had moved a part of a frame, 0 again, and were started over each frame. `sub_0001898F` puts a rail that
+  has started at frame 1. This was the cause, checked by hand at 60. (2) The level scripts' 15 timers
+  (`sub_0001B3A7`) count down once a frame; they now count once a 30th of a second. (3) Many timers add "the world's
+  step over the frame's step" each frame, one a frame at 30 (0x2EECA4 as the divisor): the `[[hook]]` list in
+  `config/game.toml` (`PonClockOwn`, `PonClockStep`) puts the game's own step there for 36 of those divisions. (2)
+  and (3) were not the lift's cause and are checked only for running without errors.
+- Checkpoints kept (`system.resume_checkpoint`, `sub_00048414` and `sub_00043913` in `src/game/hooks.cpp`): a level's
+  script sets a checkpoint with two numbers the game keeps in memory only, so leaving the game began the level
+  again from its start. Each one set is written to `checkpoint.txt` in the saves folder with its level, and given
+  back when that level next starts (Load Game, Continue Game). Checked by hand in the second level. Not checked:
+  the setting turned off, and a record left over from a level since finished.
 - Bloom (`graphics.bloom`, `src/common/bloom.cpp`, `sub_00159F33` in `src/game/hooks.cpp`): the game's glow pass
   (ApplyGlow by its own strings) draws into two 512x256 buffers. Off returns from the pass at once; Original, High
   and Very High give those buffers the console's size, the picture's scale (as before the setting; the default) or
@@ -185,6 +199,7 @@ from `assets` and everything is kept beside the exe.
 Supports Xbox, PlayStation and Switch controllers, with hot plugging and rumble.
 
 ### General
+- **Resume at the last checkpoint** - Continue Game goes back to the last checkpoint reached, not the level's start.
 
 ### Miscellaneous
 - **Boot Splash** - Place a `splash.png` (or `.bmp`) beside the exe to display a splash screen at launch.

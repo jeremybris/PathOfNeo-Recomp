@@ -34,6 +34,7 @@ std::atomic<uint32_t> g_menu_opened{0};
 std::atomic<uint32_t> g_accept_presses{0};
 std::atomic<int> g_main_item{-1};
 std::atomic<bool> g_quit_lit{false};
+bool g_resume_checkpoint = true;
 
 namespace {
 constexpr int kRows = 5;           // the game's own rows

@@ -174,7 +174,11 @@ const app::GameInfo app::kGame = {
                 {"graphics", "bloom", cfg::Type::Choice, "Bloom",
                  "The glow around bright things. Off: none. Original: drawn as coarsely as on the console. High: "
                  "drawn at the picture's own resolution. Very High: at twice that, the finest and tightest glow.",
-                 nullptr, &g_bloom_choice, nullptr, 0, 0, {"Off", "Original", "High", "Very High"}}},
+                 nullptr, &g_bloom_choice, nullptr, 0, 0, {"Off", "Original", "High", "Very High"}},
+                {"system", "resume_checkpoint", cfg::Type::Bool, "Resume at the last checkpoint",
+                 "The game forgets a level's checkpoints when it closes. On: starting or loading the level you last "
+                 "played puts you back at its last checkpoint. Off: the level begins from its start, as on the console.",
+                 &pon::g_resume_checkpoint}},
     .load = nullptr,                      // reads more from the settings file's toml::table
     .save = nullptr,                      // writes more into it
     .init = Init,                         // after the settings load, before the window and boot
@@ -185,7 +189,7 @@ const app::GameInfo app::kGame = {
     .pad = nullptr,                       // changes a polled pad
     .rumble = nullptr,                    // changes a rumble before it is set
     .live_settings = {"graphics.widescreen", "display.mode", "display.resolution", "display.fps_cap", "graphics.bloom",
-                      "graphics.hdr", "graphics.hdr_paper_white", "graphics.hdr_peak"},  // shown in the settings screen
+                      "graphics.hdr", "graphics.hdr_paper_white", "graphics.hdr_peak", "system.resume_checkpoint"},  // shown in the settings screen
     .live_settings_first = true,          // ...at the top of its Picture page
     .pad_read = pon::OptionsPad,          // that row's presses, kept from the game
     .setting_changed = Changed,           // those take effect at once

@@ -3,11 +3,11 @@
 //
 // XDK functions of this image that the SDK has no host version of. Left alone they would run the Xbox library's
 // own code, which writes NV2A commands into a push buffer that does not exist here.
+#include <filesystem>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <thread>
 #include <vector>
 
@@ -196,6 +196,9 @@ static void HoldWide(uint8_t* base) {
     held = want;
 }
 
+// the game's own step (0 while the frame rate is the game's own 30) and the one the frame rate cap gives it
+static float g_clock_own = 0, g_clock_step = 0;
+
 X86_FUNC(sub_00161208) {
     static bool on = false;
     static int none = 0, since_shift = 0;
@@ -279,6 +282,8 @@ X86_FUNC(sub_00161208) {
         step = own_step, aim = own_aim, aim2 = own_aim2;
         own_step = 0;
     }
+    g_clock_own = unlock ? own_step : 0.0f;
+    g_clock_step = step;
     // The camera behind the player (CFollowCamera2's update, 0x55471) turns by the right stick times a number of
     // degrees a frame, not by the clock: 3.0 across (0x284DD8, -3.0) and 3.5 up and down (0x284E54, -3.5), read only
     // there. At 144 frames a second it turned 4.8 times as fast as at 30 (12 Dec). Both follow the step as the
@@ -294,6 +299,17 @@ X86_FUNC(sub_00161208) {
         turn = own_turn, tilt = own_tilt;
         own_turn = 0;
     }
+}
+
+// Timers counted in frames (config/game.toml, the [[hook]] list): around each division of the world's step by the
+// frame's step the game's own step stands at 0x2EECA4, so the quotient is the part of a 30th of a second the frame
+// took and not one a frame. (The lift in the second level's shaft took its rail down by such a timer while it rose
+// by the clock: above 30 frames a second the two no longer met and the rail stayed up, 12 Dec.)
+void PonClockOwn(X86Context&, uint8_t* base) {
+    if (g_clock_own != 0) *(float*)(base + 0x2EECA4) = g_clock_own;
+}
+void PonClockStep(X86Context&, uint8_t* base) {
+    if (g_clock_own != 0) *(float*)(base + 0x2EECA4) = g_clock_step;
 }
 
 // The Options screen, for the "Recomp Settings" row drawn into it (src/common/options_row.cpp). The game's menus are
@@ -350,6 +366,62 @@ X86_FUNC(sub_00145A2D) {
 X86_FUNC(sub_00145AB5) {
     std::erase(g_shown, *(uint32_t*)(base + ctx.esp + 4));
     __imp__sub_00145AB5(ctx, base);
+}
+
+// Checkpoints kept between runs. A level's script sets a checkpoint with two numbers (SetCheckpoint, 0x48414: the
+// game's state object at *0x2CF220 keeps them at +0x4C and +0x50) and asks for the first again when the level
+// starts (0x125799), to put the player and the level where the checkpoint was: that is how a death goes back to
+// one. The numbers live in memory only, so leaving the game lost them and the level began from its start. Each one
+// set is written to checkpoint.txt in the saves folder with its level (the game's +0x120 and +0x124 at *0x2EEC54),
+// and given back when that level next starts with none set (0x43913, the level's start, which also reads +0x4C to
+// decide on the level's opening scene).
+extern "C" void __imp__sub_00048414(X86Context& ctx, uint8_t* base);
+extern "C" void __imp__sub_00043913(X86Context& ctx, uint8_t* base);
+namespace {
+std::filesystem::path CheckpointFile() { return app::SavesDir() / "checkpoint.txt"; }
+bool Level(const uint8_t* base, uint32_t& level, uint32_t& part) {
+    const uint32_t game = *(const uint32_t*)(base + 0x2EEC54);
+    if (game < 0x10000 || game >= 0x03F00000) return false;
+    level = *(const uint32_t*)(base + game + 0x120);
+    part = *(const uint32_t*)(base + game + 0x124);
+    return true;
+}
+}  // namespace
+
+X86_FUNC(sub_00048414) {
+    const uint32_t a = *(uint32_t*)(base + ctx.esp + 4), b = *(uint32_t*)(base + ctx.esp + 8);
+    __imp__sub_00048414(ctx, base);
+    uint32_t level = 0, part = 0;
+    if (!Level(base, level, part)) return;
+    if (FILE* f = _wfopen(CheckpointFile().c_str(), L"w")) {
+        std::fprintf(f, "%u %u %u %u\n", level, part, a, b);
+        std::fclose(f);
+        LOGR("checkpoint: level %u.%u, checkpoint %08X %08X kept", level, part, a, b);
+    } else {
+        LOGR("checkpoint: level %u.%u, checkpoint %08X %08X could not be written", level, part, a, b);
+    }
+}
+
+X86_FUNC(sub_00043913) {
+    uint32_t level = 0, part = 0;
+    const uint32_t state = *(uint32_t*)(base + 0x2CF220);
+    if (Level(base, level, part) && state >= 0x10000 && state < 0x03F00000) {
+        uint32_t& a = *(uint32_t*)(base + state + 0x4C);
+        uint32_t& b = *(uint32_t*)(base + state + 0x50);
+        uint32_t kl = 0, kp = 0, ka = 0, kb = 0;
+        bool kept = false;
+        if (FILE* f = _wfopen(CheckpointFile().c_str(), L"r")) {
+            kept = std::fscanf(f, "%u %u %u %u", &kl, &kp, &ka, &kb) == 4;
+            std::fclose(f);
+        }
+        if (pon::g_resume_checkpoint && kept && kl == level && kp == part && ka && !a) {
+            a = ka, b = kb;
+            LOGR("checkpoint: level %u.%u starts at the kept checkpoint %08X %08X", level, part, ka, kb);
+        } else {
+            LOGR("checkpoint: level %u.%u starts, checkpoint %08X %08X", level, part, a, b);
+        }
+    }
+    __imp__sub_00043913(ctx, base);
 }
 
 // The red pill before the start screen. The renderer leaves the 3D world out while bit 8 of the game's flags
@@ -503,4 +575,46 @@ static void FollowOptions(uint8_t* base) {
     }
     FollowMainMenu(base, mgr);
     if (pon::g_options_row.exchange(row) != row && std::getenv("PON_MENU_LOG")) LOGI("options: row %d", row);
+}
+
+// The level scripts' timers (CScriptObjects, 15 of them: SetTimer 0x1ADE8, HasTimerElapsed 0x1AE11) count down by
+// one each time the game updates (0x1B3A7, from 0x26F80), so by 30ths of a second at the game's own rate. Above 30
+// frames a second they ran out early: on the lift of the scaffolding level the scripts' order came out wrong and
+// its rail stayed up (12 Dec). The countdown runs only when a whole 30th has gone by.
+extern "C" void __imp__sub_0001B3A7(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_0001B3A7) {
+    static float part = 0;
+    if (g_clock_own == 0) {
+        part = 0;
+    } else if ((part += g_clock_step / g_clock_own) < 1.0f) {
+        ctx.esp += 4;  // as its ret
+        return;
+    } else {
+        part = std::min(part - 1.0f, 1.0f);
+    }
+    __imp__sub_0001B3A7(ctx, base);
+}
+
+// The window washers' lift of the scaffolding level (its state at 0x2CD714, updated by 0x1898F: the lift and its two
+// rails are objects played as animations, frame at +0 and rate at +8 of *(*(object + 0x64) + 0x4C)). When the lift has
+// arrived the update starts the rails' animation whenever their frame, as a whole number, is 0, and it comes back
+// here every frame while the lift stands. At 30 frames a second the rails are at frame 1 a frame later; above that
+// they are at a part of a frame, which is 0 again as a whole number: the rails were started again every frame and
+// never moved, the lift stayed "moving" for the scripts, and the last step up could not be climbed (12 Dec). A rail
+// that has started forward is put at frame 1.
+extern "C" void __imp__sub_0001898F(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_0001898F) {
+    const uint32_t self = ctx.ecx;
+    const uint32_t group = self ? *(uint32_t*)(base + self + 4) : 0, level = self ? *(uint32_t*)(base + self + 0xC) : 0;
+    const uint32_t parts = group ? *(uint32_t*)(base + group + 0x7C) : 0, objects = level ? *(uint32_t*)(base + level + 0x68) : 0;
+    if (parts && objects)
+        for (uint32_t at : {2u, 4u}) {
+            const uint32_t object = objects + *(uint16_t*)(base + parts + at) * 0x90u;
+            const uint32_t anim = *(uint32_t*)(base + object + 0x64);
+            const uint32_t state = anim ? *(uint32_t*)(base + anim + 0x4C) : 0;
+            if (!state) continue;
+            float& frame = *(float*)(base + state);
+            if (*(float*)(base + state + 8) > 0 && frame > 0 && frame < 1.0f) frame = 1.0f;
+        }
+    __imp__sub_0001898F(ctx, base);
 }
