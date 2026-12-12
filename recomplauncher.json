@@ -702,6 +702,29 @@
       }
     },
     {
+      "id": "resume_checkpoint",
+      "label": "Resume at the last checkpoint",
+      "help": "Continue Game goes back to the last checkpoint you reached. Off starts the level from its beginning, as the console did after a restart.",
+      "group": "Game",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "system/resume_checkpoint": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "system/resume_checkpoint": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "system/resume_checkpoint": "true"
+      }
+    },
+    {
       "id": "renderer",
       "label": "Renderer",
       "help": "Direct3D 12 is the one tested most. Vulkan is for set-ups where Direct3D 12 doesn't work.",
