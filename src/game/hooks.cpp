@@ -409,6 +409,20 @@ X86_FUNC(sub_0015B7F1) {
     __imp__sub_0015B7F1(ctx, base);
 }
 
+// Is this file the start screen, with nothing over it? "Unnumbered, with the state at 12" is also true of the level's
+// own files (the state stays 12 in a level, and the hint box's timeline runs through the same frame numbers: Quit
+// became the lit item unseen there, and the next A closed the game, 12 Dec), and of the New Game, overwrite and Load
+// Game screens, which the start screen's file stays under without the manager being told (Quit was drawn on them).
+// So: the file's class (its vtable; a level's are others: 0x29E140, 0x29E60C and 0x29E7E8 were on top in the first
+// one), no screen attached to it (its +0x1EC points back at its own +4 until New Game or Load Game opens, and again
+// once they close), and the manager's handler (+0x628) the start screen's (0x2EC300 on all three items; 0x2EB870
+// with a screen over it, Options included, and in a level).
+static bool StartScreen(const uint8_t* base, uint32_t mgr, uint32_t file) {
+    constexpr uint32_t kStartClass = 0x0029E918, kStartHandler = 0x002EC300;
+    return *(const uint32_t*)(base + file) == kStartClass && *(const uint32_t*)(base + file + 0x1EC) == file + 4 &&
+           *(const uint32_t*)(base + mgr + 0x628) == kStartHandler;
+}
+
 static void FollowMainMenu(uint8_t* base, uint32_t mgr) {
     std::vector<uint32_t>& dimmed = g_dimmed;
     int item = -1;
@@ -417,7 +431,7 @@ static void FollowMainMenu(uint8_t* base, uint32_t mgr) {
         bool numbered = false;
         for (const Linked& l : g_numbers)
             if (l.file == file) numbered = true;
-        if (!numbered && Mapped(file, 0x20)) {
+        if (!numbered && Mapped(file, 0x1F0) && StartScreen(base, mgr, file)) {
             uint32_t frame = *(uint32_t*)(base + file + 0xC);
             if (frame >= 2 && frame <= 0x10) item = frame <= 6 ? 0 : frame <= 0xB ? 1 : 2;
         }

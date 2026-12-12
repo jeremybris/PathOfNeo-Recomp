@@ -59,6 +59,10 @@ What this game needed beyond the SDK:
   selects it, up or left goes back, and A or Start closes the game as the window's close button does (exit code 0).
   The hook reads the lit item from the start screen file's timeline frame (+0xC: 6 Start, 0xB Load Game, 0x10
   Options) and shows Options unlit while Quit is the lit item. Seen in a scripted run (`tools/pad/menu_quit.txt`).
+  The start screen is told from other screens by its file's class, nothing attached to it and the manager's handler
+  (`StartScreen`): v0.1.1 and v0.1.2 went by the timeline's frame alone, which a level's files also run through, so
+  Quit could become the lit item unseen in a level and the next A closed the game; it was also drawn over New Game.
+  Checked by hand on the menu, its sub-screens and in the first level.
 - Widescreen (`HoldWide` in `src/game/hooks.cpp`): the game has its own widescreen switch among its options
   (0x2EF5A4; `sub_000A748E` works out the pixel shape from it, 1.777 against 1.2121). The hooks hold it at the
   port's setting every frame, so the game draws the world for the wide frame and chooses what is in view for it.

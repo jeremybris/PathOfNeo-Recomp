@@ -116,7 +116,7 @@ void QuitPad(int port, input::Pad& p) {
         else if (pressed[2]) g_quit_lit = false, k.left = true;
         else if (pressed[4]) {
             k.accept = true;
-            LOGI("menu: Quit chosen in the main menu");
+            LOGR("menu: Quit chosen in the main menu");
             PostMessageW(static_cast<HWND>(app::Window()), WM_CLOSE, 0, 0);
         }
         // nothing of the pad's moves the game's menu while Quit is the lit item
