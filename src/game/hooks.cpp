@@ -4,6 +4,9 @@
 // XDK functions of this image that the SDK has no host version of. Left alone they would run the Xbox library's
 // own code, which writes NV2A commands into a push buffer that does not exist here.
 #include <filesystem>
+#include <cstring>
+#include <unordered_map>
+#include <string>
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -198,6 +201,7 @@ static void HoldWide(uint8_t* base) {
 
 // the game's own step (0 while the frame rate is the game's own 30) and the one the frame rate cap gives it
 static float g_clock_own = 0, g_clock_step = 0;
+static bool g_louie_go = true;  // this frame moves the overlays' timelines
 
 X86_FUNC(sub_00161208) {
     static bool on = false;
@@ -270,6 +274,14 @@ X86_FUNC(sub_00161208) {
         if (cap) {
             step = 60.0f / float(cap);
             aim = aim2 = float(cap);
+            // told as the cap's own frame while the real one is near it: the limiter lands a little under the
+            // cap (142 for 144), and the game, finding itself more than one frame a second short of its aim,
+            // took a step and a half in such frames: it ran fast in bursts (12 Dec)
+            if (length < 1.15f / float(cap)) {
+                length = 1.0f / float(cap);
+                float& measured = *(float*)(base + 0x2EECCC);  // what 0x40D80 holds against the aim
+                if (measured < aim) measured = aim;
+            }
         } else {
             static float smooth = 1.0f / 60.0f;
             smooth += (std::clamp(took, 1.0f / 1000.0f, 1.0f / 10.0f) - smooth) * 0.25f;
@@ -284,6 +296,11 @@ X86_FUNC(sub_00161208) {
     }
     g_clock_own = unlock ? own_step : 0.0f;
     g_clock_step = step;
+    // one go for the overlays' timelines (0x141ACE, below) each 30th of a second of the game's clock
+    static float louie = 0;
+    if (!unlock || own_step == 0) g_louie_go = true, louie = 0;
+    else if ((louie += step / own_step) >= 1.0f) g_louie_go = true, louie = std::min(louie - 1.0f, 1.0f);
+    else g_louie_go = false;
     // The camera behind the player (CFollowCamera2's update, 0x55471) turns by the right stick times a number of
     // degrees a frame, not by the clock: 3.0 across (0x284DD8, -3.0) and 3.5 up and down (0x284E54, -3.5), read only
     // there. At 144 frames a second it turned 4.8 times as fast as at 30 (12 Dec). Both follow the step as the
@@ -617,4 +634,109 @@ X86_FUNC(sub_0001898F) {
             if (*(float*)(base + state + 8) > 0 && frame > 0 && frame < 1.0f) frame = 1.0f;
         }
     __imp__sub_0001898F(ctx, base);
+}
+
+// Script trace, for finding what a level's scripts ("rims") do differently at another frame rate: with a file
+// named rim_trace.on in the saves folder, every step a script track takes (0x12C41B), every command it runs with its
+// answer when that changes (0x12BA19), and every line the game's own debug print formats (0x117227, into 0x30D570)
+// go to rim_trace_<frame rate cap>_<time>.txt beside it. Each line starts with the game's frame count and its time
+// in 30ths of a second (+4 and +8 of *0x2EEC54). This is how the lift's rail was found (12 Dec).
+extern "C" void __imp__sub_0012C41B(X86Context& ctx, uint8_t* base);
+extern "C" void __imp__sub_0012BA19(X86Context& ctx, uint8_t* base);
+extern "C" void __imp__sub_00117227(X86Context& ctx, uint8_t* base);
+namespace {
+int g_rim_lines = 0;  // written so far: the trace stops at three million
+FILE* RimTrace(const uint8_t* base) {
+    static FILE* f = nullptr;
+    static int state = 0;  // 0 not looked yet, 1 on, 2 off
+    if (state == 0) {
+        std::error_code ec;
+        state = std::filesystem::exists(app::SavesDir() / "rim_trace.on", ec) ? 1 : 2;
+    }
+    uint32_t level = 0, part = 0;
+    if (state != 1 || !Level(base, level, part) || g_rim_lines > 3000000) return nullptr;
+    if (!f) {
+        const std::string name = "rim_trace_" + std::to_string(app::Get().fps_cap) + "_" +
+                                 std::to_string((long long)time(nullptr) % 100000) + ".txt";
+        f = _wfopen((app::SavesDir() / name).c_str(), L"w");
+        if (!f) state = 2;
+    }
+    return f;
+}
+void RimStamp(FILE* f, const uint8_t* base) {
+    g_rim_lines++;
+    const uint32_t game = *(const uint32_t*)(base + 0x2EEC54);
+    std::fprintf(f, "%7u %9.1f ", *(const uint32_t*)(base + game + 4), *(const float*)(base + game + 8));
+}
+bool There(uint32_t a) { return a >= 0x10000 && (a & 0x7FFFFFFF) < 0x03F00000; }  // also the 0x80000000 view
+const char* RimName(const uint8_t* base, uint32_t track) {
+    const uint32_t name = There(track) ? *(const uint32_t*)(base + track + 0x24) : 0;
+    return There(name) ? (const char*)(base + name) : "?";
+}
+}  // namespace
+
+X86_FUNC(sub_0012C41B) {
+    if (FILE* f = RimTrace(base)) {
+        const uint32_t track = *(uint32_t*)(base + ctx.esp + 4);
+        static std::unordered_map<uint32_t, uint32_t> last;  // the key each track was at
+        const uint32_t at = There(track) ? uint32_t(*(uint16_t*)(base + track + 0x10)) << 16 | *(uint16_t*)(base + track + 4) : 0;
+        if (There(track) && (!last.count(track) || last[track] != at)) {
+            last[track] = at;
+            RimStamp(f, base);
+            std::fprintf(f, "key  %-44.60s frame %5d key %3d flags %04X\n", RimName(base, track), *(int16_t*)(base + track + 0xC),
+                         *(int16_t*)(base + track + 0x10), *(uint16_t*)(base + track + 4));
+        }
+    }
+    __imp__sub_0012C41B(ctx, base);
+}
+
+X86_FUNC(sub_0012BA19) {
+    const uint32_t self = ctx.ecx, cmd = *(uint32_t*)(base + ctx.esp + 8), out = *(uint32_t*)(base + ctx.esp + 12);
+    const uint32_t track = *(uint32_t*)(base + 0x30F77C);
+    __imp__sub_0012BA19(ctx, base);
+    const uint32_t ok = ctx.eax & 0xFF;
+    FILE* f = RimTrace(base);
+    if (!f || !There(track) || !There(cmd)) return;
+    const int kind = *(int16_t*)(base + cmd), number = *(uint16_t*)(base + cmd + 2);
+    const uint32_t a = There(out) ? *(uint32_t*)(base + out) : 0, b = There(out) ? *(uint32_t*)(base + out + 4) : 0;
+    struct Seen { uint32_t a, b, ok; };
+    static std::unordered_map<uint32_t, Seen> last;
+    auto it = last.find(cmd);
+    if (it != last.end() && it->second.a == a && it->second.b == b && it->second.ok == ok) return;
+    last[cmd] = {a, b, ok};
+    const uint32_t group = kind >= 0 && kind < 32 && There(self) ? *(uint32_t*)(base + self + 0x28 + 4 * kind) : 0;
+    const uint32_t args = *(uint32_t*)(base + cmd + 8);
+    RimStamp(f, base);
+    std::fprintf(f, "cmd  %-44.60s frame %5d class %2d %-10.10s op %3d flags %04X -> ok %u answer %08X %08X", RimName(base, track),
+                 *(int16_t*)(base + track + 0xC), kind, There(group) ? (const char*)(base + group + 12) : "?", number,
+                 *(uint16_t*)(base + cmd + 4), ok, a, b);
+    if (There(args))
+        std::fprintf(f, " args %08X %08X %08X", *(uint32_t*)(base + args + 4), *(uint32_t*)(base + args + 0xC),
+                     *(uint32_t*)(base + args + 0x14));
+    std::fputc('\n', f);
+}
+
+X86_FUNC(sub_00117227) {
+    __imp__sub_00117227(ctx, base);
+    if (FILE* f = RimTrace(base)) {
+        RimStamp(f, base);
+        std::fprintf(f, "say  %.300s\n", (const char*)(base + 0x30D570));
+        std::fflush(f);
+    }
+}
+
+// The overlays (Louie files: the menus, the prompts, the button of a quick time event) are timelines that move 33
+// thousandths of a second every frame, whatever the frame took (0x141ACE: +0 the time, +0x18 held, +0x1C a jump
+// asked for). At 144 frames a second they ran 4.8 times as fast: the "Y" to break a policeman's hold in the office
+// level was gone almost as soon as it came, and came back with each new try (12 Dec). A timeline that is running
+// moves once each 30th of a second of the game's clock; one that is held, starting or jumping goes as it did.
+extern "C" void __imp__sub_00141ACE(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_00141ACE) {
+    const uint32_t self = ctx.ecx;
+    if (!g_louie_go && *(uint32_t*)(base + self + 0x18) == 0 && *(int32_t*)(base + self) >= 0 &&
+        *(int32_t*)(base + self + 0x1C) <= 0) {
+        ctx.esp += 4;
+        return;
+    }
+    __imp__sub_00141ACE(ctx, base);
 }

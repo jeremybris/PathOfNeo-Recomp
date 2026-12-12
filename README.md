@@ -91,6 +91,17 @@ What this game needed beyond the SDK:
   step over the frame's step" each frame, one a frame at 30 (0x2EECA4 as the divisor): the `[[hook]]` list in
   `config/game.toml` (`PonClockOwn`, `PonClockStep`) puts the game's own step there for 36 of those divisions. (2)
   and (3) were not the lift's cause and are checked only for running without errors.
+  (4) The overlays (Louie files: menus, prompts, a quick time event's button) are timelines that move 33
+  thousandths of a second a frame (0x141ACE), 4.8 times as fast at 144: the "Y" to break a policeman's hold in the
+  office level was gone almost as it came. `sub_00141ACE` lets a running timeline move once each 30th of a second
+  of the game's clock. Played by hand at 144: better; the escape itself was not seen to succeed at any frame rate.
+  (5) With a cap the limiter lands a little under it (142 for 144) and the game, more than one frame a second short
+  of its aim, took a step and a half in such frames (0x40D80), about 45% of them in the menus: the frame is told as
+  the cap's own while the real one is within 15% of it. Measured: under 1% after.
+- Script trace (`RimTrace` in `src/game/hooks.cpp`): with a file named `rim_trace.on` in the saves folder, each step
+  of a level's script tracks, each command with its answer, and the game's own debug lines go to
+  `rim_trace_<cap>_<time>.txt` beside it. Off without the file. Two runs of one scene at 30 and at a higher cap,
+  side by side, is how the lift and the overlays were found.
 - Checkpoints kept (`system.resume_checkpoint`, `sub_00048414` and `sub_00043913` in `src/game/hooks.cpp`): a level's
   script sets a checkpoint with two numbers the game keeps in memory only, so leaving the game began the level
   again from its start. Each one set is written to `checkpoint.txt` in the saves folder with its level, and given
