@@ -79,7 +79,9 @@ What this game needed beyond the SDK:
   30): left alone the game ran twice as fast at 60, so both follow the cap (the measured frame without one), and
   the frame's length in seconds (0x2E14A4) is measured. Films keep their own timing. Seen at 60 in the front end
   and the first level (`tools/pad/wide60.toml`); the game was never made to run above 30, so watch for things that
-  count frames instead of time.
+  count frames instead of time. One that did: the camera behind the player (CFollowCamera2's update, 0x55471) turns
+  by the right stick times degrees a frame (0x284DD8 across, 0x284E54 up and down), 4.8 times as fast at 144; both
+  now follow the step. Checked by hand at 144. The other cameras (target lock, flight, turret) were not looked at.
 - Bloom (`graphics.bloom`, `src/common/bloom.cpp`, `sub_00159F33` in `src/game/hooks.cpp`): the game's glow pass
   (ApplyGlow by its own strings) draws into two 512x256 buffers. Off returns from the pass at once; Original, High
   and Very High give those buffers the console's size, the picture's scale (as before the setting; the default) or

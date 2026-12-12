@@ -279,6 +279,21 @@ X86_FUNC(sub_00161208) {
         step = own_step, aim = own_aim, aim2 = own_aim2;
         own_step = 0;
     }
+    // The camera behind the player (CFollowCamera2's update, 0x55471) turns by the right stick times a number of
+    // degrees a frame, not by the clock: 3.0 across (0x284DD8, -3.0) and 3.5 up and down (0x284E54, -3.5), read only
+    // there. At 144 frames a second it turned 4.8 times as fast as at 30 (12 Dec). Both follow the step as the
+    // clock does, so a full push turns as far in a second as it did at 30.
+    static float own_turn = 0, own_tilt = 0;
+    float& turn = *(float*)(base + 0x284DD8);
+    float& tilt = *(float*)(base + 0x284E54);
+    if (unlock && own_step != 0) {
+        if (own_turn == 0) own_turn = turn, own_tilt = tilt;
+        const float scale = std::clamp(step / own_step, 0.02f, 1.0f);
+        turn = own_turn * scale, tilt = own_tilt * scale;
+    } else if (own_turn != 0) {
+        turn = own_turn, tilt = own_tilt;
+        own_turn = 0;
+    }
 }
 
 // The Options screen, for the "Recomp Settings" row drawn into it (src/common/options_row.cpp). The game's menus are
