@@ -94,10 +94,14 @@ What this game needed beyond the SDK:
   (4) The overlays (Louie files: menus, prompts, a quick time event's button) are timelines that move 33
   thousandths of a second a frame (0x141ACE), 4.8 times as fast at 144: the "Y" to break a policeman's hold in the
   office level was gone almost as it came. `sub_00141ACE` lets a running timeline move once each 30th of a second
-  of the game's clock. Played by hand at 144: better; the escape itself was not seen to succeed at any frame rate.
+  of the game's clock. Played by hand at 144: the prompt plays as at 30.
   (5) With a cap the limiter lands a little under it (142 for 144) and the game, more than one frame a second short
   of its aim, took a step and a half in such frames (0x40D80), about 45% of them in the menus: the frame is told as
   the cap's own while the real one is within 15% of it. Measured: under 1% after.
+  (6) Button sequences are matched once a frame (0x82154) and their limits - frames to the next press, frames
+  held - counted by adding 1 a call. That escape is five presses of "Y", each within 20 frames of the last: 0.67 s
+  at 30, 0.14 s at 144, so the move was taken away before the presses could land. `sub_00082154` turns each call's
+  +1 into the frame's share of a 30th. Played by hand at 144: the escape succeeds.
 - Script trace (`RimTrace` in `src/game/hooks.cpp`): with a file named `rim_trace.on` in the saves folder, each step
   of a level's script tracks, each command with its answer, and the game's own debug lines go to
   `rim_trace_<cap>_<time>.txt` beside it. Off without the file. Two runs of one scene at 30 and at a higher cap,

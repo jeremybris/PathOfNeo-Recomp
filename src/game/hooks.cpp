@@ -740,3 +740,27 @@ X86_FUNC(sub_00141ACE) {
     }
     __imp__sub_00141ACE(ctx, base);
 }
+
+// Button sequences (the "press Y" escapes and other timed presses). The matcher is given
+// (&done, &asked, &allowed, the actor's moves, the pad state) once a frame and counts each move's
+// time limit - so many frames to the next press, so many frames held - by adding 1 to a timer per
+// call. Above 30 the limit ran out that much sooner: at 144 the 20 frames between two presses of
+// an escape were 0.14 s, not 0.67 s, so the move was taken away before the presses could arrive.
+// The timers are kept in the game's own 30ths: each call's +1 becomes the frame's share of one.
+extern "C" void __imp__sub_00082154(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_00082154) {
+    const uint32_t moves = *(uint32_t*)(base + ctx.esp + 16), pad = *(uint32_t*)(base + ctx.esp + 20);
+    const float share = *(float*)(base + 0x2EECA4) * 0.5f;  // the step is in 60ths: 2 at 30
+    float before[32];
+    uint32_t n = 0;
+    if (share > 0.0f && share < 1.0f && There(moves) && There(pad)) {
+        n = std::min<uint32_t>(*(uint32_t*)(base + moves + 0x60), 32);
+        std::memcpy(before, base + pad + 0xB4, n * sizeof(float));
+    }
+    __imp__sub_00082154(ctx, base);
+    for (uint32_t i = 0; i < n; i++) {
+        float& timer = *(float*)(base + pad + 0xB4 + i * 4);
+        if (timer == before[i] + 1.0f) timer = before[i] + share;
+        else if (timer == 1.0f) timer = share;  // set back to 0 at a step, then counted
+    }
+}
