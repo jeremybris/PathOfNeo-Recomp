@@ -214,6 +214,8 @@ from `assets` and everything is kept beside the exe.
   Changed from the game's Options menu, without a restart.
 - **Frame rate cap** - the original 30 frames a second, or 60 and above, from the same menu.
 - **Bloom** - the game's glow off, at the console's resolution, or finer (High, Very High).
+- **Default** - a button in the same menu puts every setting it shows back to what a new install starts with,
+  after asking.
 - **Depth of field** - the cutscenes' blur of things out of focus off, half as wide (Light), as on the console
   (Original) or twice as wide (Strong).
 

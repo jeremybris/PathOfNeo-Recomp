@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <fstream>
+#include <map>
 #include <sstream>
 
 #include <toml++/toml.hpp>
@@ -43,11 +44,45 @@ std::filesystem::path SettingsFile() {
     return Args().config.empty() ? ExeDir() / kGame.settings : Args().config;
 }
 
+// each setting's default: its value before the settings file is read (ResetToDefault)
+namespace {
+struct Kept {
+    bool flag = false;
+    uint32_t value = 0;
+    float real = 0;
+    std::string text;
+};
+std::map<std::string, Kept> g_defaults;
+void KeepDefaults() {
+    for (const cfg::Desc& d : SettingsList()) {
+        Kept k;
+        if (d.flag) k.flag = *d.flag;
+        if (d.value) k.value = *d.value;
+        if (d.real) k.real = *d.real;
+        if (d.text) k.text = *d.text;
+        g_defaults[std::string(d.section) + "." + d.key] = k;
+    }
+}
+}  // namespace
+
+bool ResetToDefault(const cfg::Desc& d) {
+    auto it = g_defaults.find(std::string(d.section) + "." + d.key);
+    if (it == g_defaults.end()) return false;
+    const Kept& k = it->second;
+    bool changed = false;
+    if (d.flag && *d.flag != k.flag) *d.flag = k.flag, changed = true;
+    if (d.value && *d.value != k.value) *d.value = k.value, changed = true;
+    if (d.real && *d.real != k.real) *d.real = k.real, changed = true;
+    if (d.text && *d.text != k.text) *d.text = k.text, changed = true;
+    return changed;
+}
+
 void Load() {
     // online co-op: this PC's own settings say whether to host or join; then the PCs connect and player 2 gets player
     // 1's settings and saves, which are what is read below
     static bool prepared = [] {
         std::string e;
+        KeepDefaults();
         cfg::Read(SettingsFile().string(), SettingsList(), e);
         netplay::Prepare();
         return true;

@@ -663,7 +663,7 @@ void DrawOverlay(double) {
     const ImVec2 la(x0, body_top), lb2(x1 - right_w - gap, body_bot), ra(x1 - right_w, body_top), rb2(x1, body_bot);
     look::Panel(dl, la, lb2, L);
     const float btn_h = 68 * u, btn_gap = 16 * u;
-    const ImVec2 da(ra.x, ra.y), db(rb2.x, rb2.y - 2 * btn_h - 2 * btn_gap - 12 * u);
+    const ImVec2 da(ra.x, ra.y), db(rb2.x, rb2.y - 3 * btn_h - 3 * btn_gap - 12 * u);
     look::Panel(dl, da, db, L);
 
     const cfg::Desc* about = nullptr;  // the setting the cursor or the mouse is on: its help on the right
@@ -827,8 +827,10 @@ void DrawOverlay(double) {
         dl->PopClipRect();
     }
     // the buttons
-    ImGui::SetCursorScreenPos(ImVec2(ra.x, rb2.y - 2 * btn_h - btn_gap));
+    ImGui::SetCursorScreenPos(ImVec2(ra.x, rb2.y - 3 * btn_h - 2 * btn_gap));
     if (look::Button(L, "Back to the game", ImVec2(right_w, btn_h), true)) Close();
+    ImGui::SetCursorScreenPos(ImVec2(ra.x, rb2.y - 2 * btn_h - btn_gap));
+    if (look::Button(L, "Default", ImVec2(right_w, btn_h), false)) ImGui::OpenPopup("##default");
     ImGui::SetCursorScreenPos(ImVec2(ra.x, rb2.y - btn_h));
     if (look::Button(L, "Quit the game", ImVec2(right_w, btn_h), false)) ImGui::OpenPopup("##quit");
 
@@ -839,6 +841,54 @@ void DrawOverlay(double) {
     else
         look::Hints(dl, L, {{"Enter", "Choose"}, {"Esc", "Back to the game"}, {"PgUp", "Previous page"}, {"PgDn", "Next page"},
                             {"F10", "Close"}});
+
+    // Default: every setting this menu shows, on all its pages, back to what a new install starts with; asked first
+    auto defaults = [&] {
+        int n = 0;
+        for (const cfg::Desc& d : list) {
+            if (!IsLive(d) || !ResetToDefault(d)) continue;
+            if (std::string(d.section) + "." + d.key == "graphics.colour_look") gpu::g_colour_look = std::min(Get().colour_look, gpu::kColourLooks - 1);
+            if (kGame.setting_changed) kGame.setting_changed(d);
+            LOGR("menu: %s.%s = %s (default)", d.section, d.key, cfg::ValueText(d).c_str());
+            n++;
+        }
+        if (n) g_dirty = true;
+        LOGR("menu: defaults, %d settings changed", n);
+    };
+    // XBE_MENU_DEFAULT=1: as if Default were chosen, two seconds after the menu first shows, and the menu closed
+    // (a test of it without pressing anything)
+    {
+        static const char* e = std::getenv("XBE_MENU_DEFAULT");
+        static int frames = 0;
+        static bool done = false;
+        if (e && *e == '1' && !done && ++frames > 120) {
+            done = true;
+            defaults();
+            Close();
+        }
+    }
+    ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(680 * u, 290 * u), ImGuiCond_Always);
+    if (ImGui::BeginPopupModal("##default", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove)) {
+        ImDrawList* pl = ImGui::GetWindowDrawList();
+        const ImVec2 pa = ImGui::GetWindowPos(), pb(pa.x + 680 * u, pa.y + 290 * u);
+        look::Panel(pl, ImVec2(pa.x + 8 * u, pa.y + 16 * u), ImVec2(pb.x - 8 * u, pb.y - 8 * u), L);
+        look::Heading(pl, L, ImVec2(pa.x + 40 * u, pa.y + 40 * u), "Default settings?");
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)) ImGui::CloseCurrentPopup();   // B: keep them
+        pl->AddText(g_look.body, 30 * u, ImVec2(pa.x + 40 * u, pa.y + 96 * u), look::Text(0.9f),
+                    "Every setting in this menu, on all its pages, goes back to what a new install starts with.", nullptr,
+                    600 * u);
+        const float bw = 250 * u, bh = 54 * u;
+        ImGui::SetCursorScreenPos(ImVec2(pa.x + 40 * u, pb.y - bh - 34 * u));
+        if (look::Button(L, "Default", ImVec2(bw, bh), false)) {
+            defaults();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SetCursorScreenPos(ImVec2(pb.x - bw - 40 * u, pb.y - bh - 34 * u));
+        if (look::Button(L, "Keep", ImVec2(bw, bh), true)) ImGui::CloseCurrentPopup();
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere(-1);   // Keep: the safe one first
+        ImGui::EndPopup();
+    }
 
     // quitting: asked first
     ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));

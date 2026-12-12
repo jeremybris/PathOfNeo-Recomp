@@ -149,6 +149,9 @@ void Load();  // a settings file that is not TOML ends the run (kExitBadSettings
 void Save();
 void LogSettings();  // every setting, as the settings file has them
 std::vector<cfg::Desc> SettingsList();  // every setting the file holds, the host's and the game's
+// one setting back to its default, the value it had before the settings file was read (what a new install starts
+// with); true when that changed it. For the in-game menu's Default button
+bool ResetToDefault(const cfg::Desc& d);
 std::filesystem::path SettingsFile();   // --config, or GameInfo::settings beside the exe
 
 // The command line, for a launcher:
