@@ -36,6 +36,11 @@ What this game needed beyond the SDK:
   the screen, which put the middle of a large quad farther away than the finely cut floor under it, so the green
   floor markers came out in two pieces. Under a W-buffer the pixel shader now writes the depth itself (`SV_Depth`,
   from `VOut::fogamt.y`). Confirmed by the user at the marker that split.
+- Depth of field (`gpu::kDepthBits`, `sdk/runtime/gpu/shaders.h`): the game's cutscene blur (its ApplyDepthOfField,
+  0x159B7E) lays a LIN_A8R8G8B8 texture over the depth buffer's memory and looks each pixel's blur up by the depth's
+  bytes. The port read that texture from guest memory the GPU never wrote, so every pixel of a cutscene with the
+  effect on was fully blurred. Such a texture now reads the depth buffer itself, as the bytes of the console's D24S8
+  word. Confirmed by the user in a cutscene that was blurred; Vulkan carries the same change, not run.
 - `gpu::g_decal_bias` (off; `PON_DECAL_BIAS=<n>` turns it on): pulls blended draws that test depth without writing
   it n depth units toward the camera. It was a first try at the split markers and did not fix them.
 - Film mode (`src/game/hooks.cpp`, `sub_00161208` and `sub_001D0A30`): the renderer's end of frame spins until two
@@ -111,6 +116,9 @@ What this game needed beyond the SDK:
   again from its start. Each one set is written to `checkpoint.txt` in the saves folder with its level, and given
   back when that level next starts (Load Game, Continue Game). Checked by hand in the second level. Not checked:
   the setting turned off, and a record left over from a level since finished.
+- Depth of field (`graphics.depth_of_field`, `sub_00159B7E` in `src/game/hooks.cpp`): Off returns from the game's
+  pass at once; Light and Strong halve and double the step between the blur's taps (0x2E11C8) for the pass.
+  `PON_DOF_TEST` runs the pass during play, for a test without a cutscene.
 - Bloom (`graphics.bloom`, `src/common/bloom.cpp`, `sub_00159F33` in `src/game/hooks.cpp`): the game's glow pass
   (ApplyGlow by its own strings) draws into two 512x256 buffers. Off returns from the pass at once; Original, High
   and Very High give those buffers the console's size, the picture's scale (as before the setting; the default) or
@@ -206,6 +214,8 @@ from `assets` and everything is kept beside the exe.
   Changed from the game's Options menu, without a restart.
 - **Frame rate cap** - the original 30 frames a second, or 60 and above, from the same menu.
 - **Bloom** - the game's glow off, at the console's resolution, or finer (High, Very High).
+- **Depth of field** - the cutscenes' blur of things out of focus off, half as wide (Light), as on the console
+  (Original) or twice as wide (Strong).
 
 
 ### Graphics

@@ -179,6 +179,29 @@ X86_FUNC(sub_00159F33) {
     __imp__sub_00159F33(ctx, base);
 }
 
+// The game's depth of field pass (ApplyDepthOfField, named by its own strings; it runs in cutscenes that switch it
+// on): left out with the Depth of field setting off, else its blur as wide as the setting says. The width is the
+// step between the blur's taps (0x2E11C8, 0.3 on the console), put back after the pass.
+// PON_DOF_TEST: the pass runs during play too, for a test without a cutscene.
+extern "C" void __imp__sub_00159B7E(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_00159B7E) {
+    const uint32_t dof = pon::g_dof.load();
+    if (dof == pon::kDofOff) {
+        kernel::Return(ctx, 0, 0);
+        return;
+    }
+    static const bool test = std::getenv("PON_DOF_TEST") != nullptr;
+    const uint32_t game = *(uint32_t*)(base + 0x2EEC54);
+    const bool force = test && game && !(*(uint32_t*)(base + game) & 0x10);
+    if (force) *(uint32_t*)(base + game) |= 0x10;  // the cutscene flag the pass asks for
+    float& step = *(float*)(base + 0x2E11C8);
+    const float own = step;
+    step = own * (dof == pon::kDofLight ? 0.5f : dof == pon::kDofStrong ? 2.0f : 1.0f);
+    __imp__sub_00159B7E(ctx, base);
+    step = own;
+    if (force) *(uint32_t*)(base + game) &= ~0x10u;
+}
+
 // The game's own widescreen switch (0x2EF5A4, among its options) held at the port's setting. When it changes, the two
 // numbers the game's display code (sub_000A748E) makes from it are made the same way here, so the change shows at
 // once: the shape of a pixel, the screen's shape (1.777 wide, 1.2121 not) over the frame's width over height, at

@@ -13,6 +13,7 @@
 namespace pon {
 
 std::atomic<uint32_t> g_bloom{kBloomHigh};
+std::atomic<uint32_t> g_dof{kDofOriginal};
 
 namespace {
 class Bloom : public gpu::Extension {

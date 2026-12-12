@@ -29,6 +29,9 @@ extern bool g_resume_checkpoint;
 constexpr uint32_t kBloomOff = 0, kBloomOriginal = 1, kBloomHigh = 2, kBloomVeryHigh = 3;
 extern std::atomic<uint32_t> g_bloom;
 void InstallBloom();  // before the renderer is made
+// the Depth of field setting: how far the game's cutscene blur spreads, or not at all (src/game/hooks.cpp)
+constexpr uint32_t kDofOff = 0, kDofLight = 1, kDofOriginal = 2, kDofStrong = 3;
+extern std::atomic<uint32_t> g_dof;
 
 void OptionsPad(int port, input::Pad& pad);  // GameInfo::pad_read
 void OptionsUi(double fps);                  // GameInfo::ui

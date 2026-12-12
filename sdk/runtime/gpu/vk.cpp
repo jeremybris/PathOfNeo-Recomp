@@ -3089,6 +3089,8 @@ void VkBackend::BindTexture(const State& s, int i, Target* rt, Target* ds, Stage
     sb.width = d.width;
     sb.height = d.height;
     auto tit = targets_.find(SizedKey(d.data, fi.depth, d.width, d.height));
+    // a colour texture laid over a depth buffer's memory: the buffer itself, read as its bits (kDepthBits)
+    if (tit == targets_.end() && !fi.depth && DepthBitsFormat(d.format)) tit = targets_.find(SizedKey(d.data, true, d.width, d.height));
     if (tit != targets_.end() && tit->second.gw == d.width && tit->second.gh == d.height && !d.cube && d.depth == 1 &&
         !fi.compressed) {
         Target& t = tit->second;
@@ -3139,7 +3141,7 @@ void VkBackend::BindTexture(const State& s, int i, Target* rt, Target* ds, Stage
             g_extension->Sampled(d, &desc, 0, info);
         }
         if (t.depth) {
-            info.shadow = (d.format == 0x2C || d.format == 0x30) ? 2 : 1;  // D16, LIN_D16
+            info.shadow = !fi.depth ? kDepthBits : (d.format == 0x2C || d.format == 0x30) ? 2 : 1;  // D16, LIN_D16
             ToLayout(t, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
             sb.view = t.sample_view;
             sb.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
@@ -3536,7 +3538,7 @@ VkSampler VkBackend::StageSampler(const State& s, int i, const TexInfo& info, co
         si.maxAnisotropy = 0;
         aniso_on = false;
     }
-    if (info.shadow) {
+    if (Compares(info)) {
         // the console tests texel OP r, Vulkan tests r OP texel: the order of the comparison swapped
         static const uint8_t swap[8] = {0, 4, 2, 6, 1, 5, 3, 7};
         si.compareEnable = VK_TRUE;
@@ -3585,7 +3587,7 @@ VkSampler VkBackend::StageSampler(const State& s, int i, const TexInfo& info, co
     if (samplers_.size() + retired_samplers_.size() >= sampler_limit_ ||
         vkCreateSampler(device_, &si, nullptr, &smp) != VK_SUCCESS) {
         LOG_FIRST(2, "vulkan: sampler limit reached, a plain (filtered) sampler is used");
-        return info.shadow ? compare_sampler_ : plain_sampler_;
+        return Compares(info) ? compare_sampler_ : plain_sampler_;
     }
     samplers_[key] = smp;
     return smp;

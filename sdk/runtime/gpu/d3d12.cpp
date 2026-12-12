@@ -3030,7 +3030,7 @@ ID3D12Resource* D3D12Backend::BindTargetTexture(const State& s, int stage, const
     if (feedback) return Feedback(t);
     ReadyRes(t);
     Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-    if (t.depth) info.shadow = ShadowDepthKind(d.format);
+    if (t.depth) info.shadow = Format(d.format).depth ? ShadowDepthKind(d.format) : kDepthBits;
     info.kind = kTex2D;
     return t.res.Get();
 }
@@ -3453,11 +3453,18 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
     bool box = true;
     if (ext_) ext_->Sample(d.data, fi.depth, stage, alt, stages.k[stage], box);
     auto tit = targets_.find(SizedTargetKey(d.data, fi.depth, d.width, d.height) | alt);
+    // a colour texture laid over a depth buffer's memory: the buffer itself, read as its bits (kDepthBits)
+    bool bits = false;
+    if (tit == targets_.end() && !fi.depth && DepthBitsFormat(d.format) && !d.cube && d.depth == 1) {
+        tit = targets_.find(SizedTargetKey(d.data, true, d.width, d.height));
+        bits = tit != targets_.end();
+        if (bits) LOG_FIRST(4, "d3d12: depth buffer %08X read as a picture (format 0x%X): its bits", d.data, d.format);
+    }
     // A picture of another size at the address of a colour target that the GPU has not drawn into for a while and
     // whose memory was locked since: the game freed that target and the memory holds something else now. The target
     // goes, the memory is the picture. (Path of Neo: one of a film's two picture buffers lay where a 64x64 target of
     // the menus had been, and every other frame of the film after a save loads was that target's black.)
-    if (tit != targets_.end() && !fi.depth && (tit->second.gw != d.width || tit->second.gh != d.height) &&
+    if (tit != targets_.end() && !fi.depth && !bits && (tit->second.gw != d.width || tit->second.gh != d.height) &&
         presents_ - tit->second.gpu_frame > 60 && DirtyEpoch(d.data) > tit->second.epoch) {
         LOG_FIRST(8, "d3d12: target %08X (%ux%u) is a %ux%u picture's memory now: dropped", d.data, tit->second.gw,
                   tit->second.gh, d.width, d.height);
@@ -3519,7 +3526,7 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     sd.MinLOD = float(t[kTssMaxMipLevel]);
     sd.MaxLOD = mip ? D3D12_FLOAT32_MAX : sd.MinLOD;
     Color(t[kTssBorderColor], sd.BorderColor);
-    if (stages.info[i].shadow) {
+    if (Compares(stages.info[i])) {
         // the console tests texel OP r, D3D12 tests r OP texel
         static const uint8_t swap[8] = {0, 4, 2, 6, 1, 5, 3, 7};
         sd.Filter = lin(min) || lin(mag) ? D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT

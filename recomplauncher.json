@@ -452,6 +452,41 @@
       }
     },
     {
+      "id": "depth_of_field",
+      "label": "Depth of field",
+      "help": "The blur of things out of focus in cutscenes. Original is as wide as on the console; Light is half that, Strong twice.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "graphics/depth_of_field": "\"Off\""
+          }
+        },
+        {
+          "label": "Light",
+          "set": {
+            "graphics/depth_of_field": "\"Light\""
+          }
+        },
+        {
+          "label": "Original",
+          "set": {
+            "graphics/depth_of_field": "\"Original\""
+          }
+        },
+        {
+          "label": "Strong",
+          "set": {
+            "graphics/depth_of_field": "\"Strong\""
+          }
+        }
+      ],
+      "defaults": {
+        "graphics/depth_of_field": "\"Original\""
+      }
+    },
+    {
       "id": "upscaler",
       "label": "Upscaler",
       "help": "Draws the game smaller and rebuilds a sharp picture. DLSS needs an NVIDIA RTX card. All three are experimental.",

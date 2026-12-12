@@ -431,6 +431,7 @@ std::string TexFetch(const PixelKey& k, int i) {
         return F("float dp%d%s = dot(tc%d.xyz, %s);\n", n, coord == n ? "" : "n", coord, DotInput(map, src).c_str());
     };
     auto tex2d = [&](const std::string& uv) {
+        if (t.shadow == kDepthBits) return F("depthbits(tex%d.Sample(smp%d, %s).r)", i, i, uv.c_str());
         if (std::string ck = CkFetch(k, i, uv); !ck.empty()) return ck;
         if (t.flags & kTexWide) return F("spreadtap(tex%d, smp%d, %s, spread[%d], %s)", i, i, uv.c_str(), i, Hooks().ReadScale(t).c_str());
         if (t.flags & kTexSmooth)
@@ -462,8 +463,8 @@ std::string TexFetch(const PixelKey& k, int i) {
     switch (mode) {
         // PS_TEXTUREMODES: 1 project2d, 2 project3d, 3 cubemap, 4 passthru, 5 clipplane, 6 and 7 bumpenvmap, 9 dot_st, 0xA dot_zw, 0xD dot_str_3d, 0xE dot_str_cube, 0xF dpndnt_ar, 0x10 dpndnt_gb, 0x11 dotproduct
         case 0: return put("float4(0,0,0,1)");
-        case 1: return t.shadow ? depth("0") : put(sample2(F("%s.xy / %s.w", q, q)));
-        case 2: return t.shadow ? depth(F("%s.z / %s.w", q, q)) : put(sample3(F("%s.xyz / %s.w", q, q)));
+        case 1: return Compares(t) ? depth("0") : put(sample2(F("%s.xy / %s.w", q, q)));
+        case 2: return Compares(t) ? depth(F("%s.z / %s.w", q, q)) : put(sample3(F("%s.xyz / %s.w", q, q)));
         case 3: return put(sample3(tc + ".xyz"));
         case 4: return put(tc);
         case 5:  // clip plane: a set compare_mode bit kills at >= 0, a clear one below 0
@@ -596,7 +597,13 @@ float alphatest(float a) {
 }
 )";
 
-std::string PsHelpers() { return kPsSbyte + Hooks().Shadow() + kPsTail; }
+// kDepthBits: a depth buffer's value as the bytes of the console's D24S8 word
+const char* const kPsDepthBits = R"(float4 depthbits(float z) {
+    uint v = (uint)(saturate(z) * 16777215.0 + 0.5);
+    return float4((v >> 8) & 255, v & 255, 0, v >> 16) / 255.0;
+}
+)";
+std::string PsHelpers() { return kPsSbyte + Hooks().Shadow() + kPsDepthBits + kPsTail; }
 
 // fixed function texture stage arguments, D3DTA
 std::string FfArg(uint32_t a, int stage, bool alpha) {
@@ -776,7 +783,7 @@ PixelKey MakePixelKey(const State& s, const TexInfo tex[4]) {
             uint32_t m = (modes >> (i * 5)) & 0x1F;
             const TexInfo& t = tex[i];
             if (!t.kind && m != 4 && m != 5 && m != 0xA && m != 0x11) m = 0;
-            else if (m >= 1 && m <= 3) m = t.kind == kTexCube ? 3 : (t.kind == kTex3D || t.shadow) ? 2 : 1;
+            else if (m >= 1 && m <= 3) m = t.kind == kTexCube ? 3 : (t.kind == kTex3D || Compares(t)) ? 2 : 1;
             else if (m == 0xD || m == 0xE) m = t.kind == kTexCube ? 0xE : 0xD;
             k.tex_modes |= m << (i * 5);
         }
@@ -982,8 +989,8 @@ std::string PixelHlsl(const PixelKey& k) {
     s += PsHelpers();
     for (int i = 0; i < 4; i++) {
         const TexInfo& t = k.tex[i];
-        const char* type = t.shadow ? "Texture2D<float>" : t.kind == kTex3D ? "Texture3D" : t.kind == kTexCube ? "TextureCube" : "Texture2D";
-        s += F("%s tex%d : register(t%d);\n%s smp%d : register(s%d);\n", type, i, i, t.shadow ? "SamplerComparisonState" : "SamplerState", i, i);
+        const char* type = Compares(t) ? "Texture2D<float>" : t.kind == kTex3D ? "Texture3D" : t.kind == kTexCube ? "TextureCube" : "Texture2D";
+        s += F("%s tex%d : register(t%d);\n%s smp%d : register(s%d);\n", type, i, i, Compares(t) ? "SamplerComparisonState" : "SamplerState", i, i);
     }
     s += F("float4 main(VOut i, bool front : SV_IsFrontFace) : SV_Target {\n");
     s += "    float4 tc0 = i.tc0, tc1 = i.tc1, tc2 = i.tc2, tc3 = i.tc3;\n";
@@ -1042,7 +1049,9 @@ std::string PixelHlsl(const PixelKey& k) {
             std::string norm = (t.rect ? F(" / texsize[%d].xy", i) : "") + F(" + texsize[%d].zw", i);
             std::string uv = (k.proj >> i) & 1 ? F("(tc%d.xy / tc%d.w)%s", i, i, norm.c_str()) : F("tc%d.xy%s", i, norm.c_str());
             std::string cube;
-            if (t.shadow)
+            if (t.shadow == kDepthBits)
+                body += F("float4 t%d = depthbits(tex%d.Sample(smp%d, %s).r);\n", i, i, i, uv.c_str());
+            else if (t.shadow)
                 body += F("float4 t%d = shadow(tex%d, smp%d, (tc%d.xy / tc%d.w)%s, tc%d.z / tc%d.w, %d, i.pos.xy, texsize[%d].xy);\n", i, i,
                           i, i, i, norm.c_str(), i, i, t.shadow, i);
             else if (std::string ck = t.kind == kTex2D ? CkFetch(k, i, uv) : std::string(); !ck.empty())

@@ -15,7 +15,7 @@ enum TexKind : uint8_t { kTexNone, kTex2D, kTex3D, kTexCube };
 struct TexInfo {
     uint8_t kind = kTexNone;
     uint8_t rect = 0;    // linear texture, coordinates in texels
-    uint8_t shadow = 0;  // depth texture: 1 D24, 2 D16
+    uint8_t shadow = 0;  // depth texture: 1 D24, 2 D16 (the sampler compares); kDepthBits: a depth buffer read as a picture
     uint8_t flags = 0;   // kTexWide; bits 0 and 1 are a backend extension's
 };
 enum : uint8_t {
@@ -27,6 +27,15 @@ enum : uint8_t {
     kTexExact = 64,  // a target read where the game's coordinates say, without the half texel back (Extension::Sampled)
     kTexOpaque = 128, // a target read as a picture without alpha (X8R8G8B8, X1R5G5B5): alpha reads as 1, as on the console
 };
+
+// TexInfo::shadow of a depth buffer the game reads through a 32-bit colour texture laid over its memory: the stage
+// gets the 24 depth bits as the console stores them (A the high byte, R, G; B the stencil, read as 0), no compare.
+// Path of Neo's depth of field looks its blur up by A and R; read from memory the buffer was empty and every pixel
+// of a cutscene with the effect on came out fully blurred.
+constexpr uint8_t kDepthBits = 3;
+inline bool Compares(const TexInfo& t) { return t.shadow && t.shadow != kDepthBits; }
+// A8R8G8B8, X8R8G8B8 and their linear forms
+inline bool DepthBitsFormat(uint32_t format) { return format == 0x06 || format == 0x07 || format == 0x12 || format == 0x1E; }
 
 struct PixelKey {
     uint32_t programmable = 0;

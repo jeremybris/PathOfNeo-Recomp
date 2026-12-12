@@ -77,6 +77,8 @@ static void SetCap() {
 
 // The Bloom setting as the settings file keeps it (pon::g_bloom is what the game's side reads).
 static uint32_t g_bloom_choice = pon::kBloomHigh;
+// The Depth of field setting, kept the same way.
+static uint32_t g_dof_choice = pon::kDofOriginal;
 
 // the settings screen changed one: the display ones take effect at once
 static void Changed(const cfg::Desc& d) {
@@ -92,6 +94,7 @@ static void Changed(const cfg::Desc& d) {
     SetCap();
     SetWide();
     pon::g_bloom = std::min(g_bloom_choice, pon::kBloomVeryHigh);
+    pon::g_dof = std::min(g_dof_choice, pon::kDofStrong);
 }
 
 // each frame: the Options row, and a test of the display settings changing while the game runs, as the settings screen
@@ -143,6 +146,7 @@ static void Init() {
     // (g_wide_targets stays off: the game's own copy of its 720x480 frame to the display buffer does not follow
     // wider targets, the picture came out in a part of the frame; the frame is stretched to the wide shape instead)
     pon::g_bloom = std::min(g_bloom_choice, pon::kBloomVeryHigh);
+    pon::g_dof = std::min(g_dof_choice, pon::kDofStrong);
     pon::InstallBloom();
     // the settings screen in the game's look: green on black, square, its heavy letters
     app::look::g_theme.green = true;
@@ -175,6 +179,10 @@ const app::GameInfo app::kGame = {
                  "The glow around bright things. Off: none. Original: drawn as coarsely as on the console. High: "
                  "drawn at the picture's own resolution. Very High: at twice that, the finest and tightest glow.",
                  nullptr, &g_bloom_choice, nullptr, 0, 0, {"Off", "Original", "High", "Very High"}},
+                {"graphics", "depth_of_field", cfg::Type::Choice, "Depth of field",
+                 "The blur of things out of focus in cutscenes. Off: none, everything sharp. Light: half as wide as "
+                 "on the console. Original: as on the console. Strong: twice as wide.",
+                 nullptr, &g_dof_choice, nullptr, 0, 0, {"Off", "Light", "Original", "Strong"}},
                 {"system", "resume_checkpoint", cfg::Type::Bool, "Resume at the last checkpoint",
                  "The game forgets a level's checkpoints when it closes. On: starting or loading the level you last "
                  "played puts you back at its last checkpoint. Off: the level begins from its start, as on the console.",
