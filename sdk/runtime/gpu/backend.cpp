@@ -7,8 +7,12 @@ namespace gpu {
 
 // [graphics] renderer: 0 Direct3D 12, 1 Vulkan (xdk/d3d8.cpp falls back to Direct3D 12 when Vulkan's Init fails)
 std::unique_ptr<Backend> CreateBackend() {
+#ifdef _WIN32
     if (app::Get().renderer == 1) return CreateVulkanBackend();
     return CreateD3D12Backend();
+#else
+    return CreateVulkanBackend();   // Linux: the one renderer there is, whatever the setting says
+#endif
 }
 
 }  // namespace gpu

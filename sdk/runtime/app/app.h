@@ -348,6 +348,9 @@ void DrawOverlay(double fps);                // the renderer's ImGui frame, UiLo
 bool OverlayMessage(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);  // window thread first
 void SetFocus(bool focus);                   // window thread: WM_ACTIVATE
 void OverlayInit();                          // after ImGui's context is made: the menu's font
+// Linux (linux/host.cpp): the start of the menu's ImGui frame on the renderer's thread, what ImGui's Win32 side does
+// on Windows: the picture's size and the time since the last frame
+void UiNewFrame();
 float UiScale();                             // ImGui font scale for text about 18 pixels high at 720 lines
 // subtitles (app/subtitles.cpp): a line at the bottom of the screen, over the game (a game's translations)
 void Subtitle(const std::string& utf8, double seconds);  // any thread; the same line again keeps it showing

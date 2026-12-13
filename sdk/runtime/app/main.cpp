@@ -715,7 +715,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     }
     // a launcher's questions, answered before anything else starts
     if (app::Args().version) {
-        Print(std::string(app::kGame.version) + "\n");
+        Print(std::string(app::kGame.version ? app::kGame.version : "PathOfNeo") + "\n");  // a game may leave it unset
         return app::kExitOk;
     }
     if (app::Args().describe) {

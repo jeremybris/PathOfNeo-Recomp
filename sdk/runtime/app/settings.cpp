@@ -124,6 +124,7 @@ void LogSettings() {
         if (!line.empty()) LOGR("  %s", line.c_str());
 }
 
+#ifdef _WIN32   // (Linux: the screens are SDL's, linux/host.cpp)
 namespace {
 
 // "\\.\DISPLAY2" as the setting names it: DISPLAY2
@@ -188,6 +189,7 @@ Mode Desktop() {
         return {dm.dmPelsWidth, dm.dmPelsHeight};
     return {uint32_t(GetSystemMetrics(SM_CXSCREEN)), uint32_t(GetSystemMetrics(SM_CYSCREEN))};
 }
+#endif
 
 Mode Output() {
     const Settings& s = Get();

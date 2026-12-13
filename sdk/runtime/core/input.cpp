@@ -161,6 +161,12 @@ void UpdatePads() {
     uint64_t now = SDL_GetTicks();
     if (!g_sdl || now == last) return;
     last = now;
+#ifndef _WIN32
+    // Linux: the window's thread pumps SDL's events (linux/host.cpp) and passes controllers coming and going on
+    // (DeviceEvent); here only the controllers' own state is brought up to date, which any thread may do
+    SDL_UpdateGamepads();
+    return;
+#endif
     SDL_PumpEvents();
     SDL_Event e;
     while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) == 1) {
@@ -170,6 +176,13 @@ void UpdatePads() {
 }
 
 }  // namespace
+
+void DeviceEvent(bool added, uint32_t id) {
+    std::lock_guard lock(g_lock);
+    if (!g_sdl) return;
+    if (added) AddPad(SDL_JoystickID(id));
+    else RemovePad(SDL_JoystickID(id));
+}
 
 void Init() {
     // XInput takes the Xbox pads (with it on, SDL's WGI leaves them to it, so none is listed twice): WGI alone missed

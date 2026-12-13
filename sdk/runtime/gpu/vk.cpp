@@ -6,7 +6,11 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef _WIN32
 #include <dxgi1_6.h>  // S11: whether the window's screen shows HDR (as Direct3D 12 asks)
+#else
+#include <SDL3/SDL_vulkan.h>  // Linux: the window is SDL's (linux/host.cpp), and so is its Vulkan surface
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -29,7 +33,9 @@
 #endif
 #include <imgui.h>
 #include <backends/imgui_impl_vulkan.h>
+#ifdef _WIN32
 #include <backends/imgui_impl_win32.h>
+#endif
 
 #include "app/app.h"
 #include "core/diag.h"
@@ -61,20 +67,13 @@ constexpr uint32_t kFrames = 2;  // frames in flight
 const bool g_vk_perf = [] { const char* e = std::getenv("XBE_PERF"); return e && *e && *e != '0'; }();
 struct PerfAdd {
     double* acc;
-    LARGE_INTEGER t0{};
+    std::chrono::steady_clock::time_point t0{};
     explicit PerfAdd(double& a) : acc(g_vk_perf ? &a : nullptr) {
-        if (acc) QueryPerformanceCounter(&t0);
+        if (acc) t0 = std::chrono::steady_clock::now();
     }
     ~PerfAdd() {
         if (!acc) return;
-        static const double per_ms = [] {
-            LARGE_INTEGER f;
-            QueryPerformanceFrequency(&f);
-            return double(f.QuadPart) / 1000.0;
-        }();
-        LARGE_INTEGER t1;
-        QueryPerformanceCounter(&t1);
-        *acc += double(t1.QuadPart - t0.QuadPart) / per_ms;
+        *acc += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
 };
 
@@ -797,9 +796,20 @@ bool VkBackend::CreateInstance() {
     std::vector<VkExtensionProperties> ext(n);
     vkEnumerateInstanceExtensionProperties(nullptr, &n, ext.data());
     ext.resize(n);
-    for (const char* need : {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME})
-        if (!HasExtension(ext, need)) return Fail(std::string("the instance has no ") + need);
+#ifdef _WIN32
     std::vector<const char*> names = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
+#else
+    // what SDL's window needs for its surface (X11's or Wayland's)
+    std::vector<const char*> names;
+    {
+        uint32_t count = 0;
+        const char* const* sdl = SDL_Vulkan_GetInstanceExtensions(&count);
+        if (!sdl || !count) return Fail(std::string("SDL names no Vulkan surface extensions: ") + SDL_GetError());
+        names.assign(sdl, sdl + count);
+    }
+#endif
+    for (const char* need : names)
+        if (!HasExtension(ext, need)) return Fail(std::string("the instance has no ") + need);
     // S11: the HDR colour space (scRGB, EXTENDED_SRGB_LINEAR) is offered only with this extension
     colorspace_ext_ = HasExtension(ext, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
     if (colorspace_ext_) names.push_back(VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME);
@@ -850,7 +860,10 @@ bool VkBackend::CreateInstance() {
     VkResult r = vkCreateInstance(&ci, nullptr, &instance_);
     if (r != VK_SUCCESS) return Fail("vkCreateInstance", r);
     LoadInstance(instance_);
-    if (!vkCreateWin32SurfaceKHR || !vkEnumeratePhysicalDevices || !vkGetDeviceProcAddr)
+#ifdef _WIN32
+    if (!vkCreateWin32SurfaceKHR) return Fail("the instance functions could not be loaded");
+#endif
+    if (!vkEnumeratePhysicalDevices || !vkGetDeviceProcAddr)
         return Fail("the instance functions could not be loaded");
     if (validate_ && vkCreateDebugUtilsMessengerEXT) {
         VkDebugUtilsMessengerCreateInfoEXT mi{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
@@ -880,6 +893,13 @@ VKAPI_ATTR VkBool32 VKAPI_CALL VkBackend::DebugMessage(VkDebugUtilsMessageSeveri
 }
 
 bool VkBackend::CreateSurface() {
+#ifndef _WIN32
+    SDL_Window* window = static_cast<SDL_Window*>(app::Window());
+    if (!window) return Fail("there is no game window");
+    if (!SDL_Vulkan_CreateSurface(window, instance_, nullptr, &surface_))
+        return Fail(std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError());
+    return true;
+#else
     VkWin32SurfaceCreateInfoKHR ci{VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
     ci.hinstance = ::GetModuleHandleW(nullptr);
     ci.hwnd = static_cast<HWND>(app::Window());
@@ -887,6 +907,7 @@ bool VkBackend::CreateSurface() {
     VkResult r = vkCreateWin32SurfaceKHR(instance_, &ci, nullptr, &surface_);
     if (r != VK_SUCCESS) return Fail("vkCreateWin32SurfaceKHR", r);
     return true;
+#endif
 }
 
 bool VkBackend::PickDevice() {
@@ -1084,6 +1105,10 @@ bool VkBackend::CreateDevice() {
 
 // the window's screen shows HDR (Windows HDR on): max_nits its peak brightness (Direct3D 12's HdrScreen, through DXGI)
 bool VkBackend::HdrScreen(HWND hwnd, float& max_nits) {
+#ifndef _WIN32
+    (void)hwnd, (void)max_nits;
+    return false;   // Linux: no HDR output yet
+#else
     HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
     IDXGIFactory1* f = nullptr;
     if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&f)))) return false;
@@ -1112,6 +1137,7 @@ bool VkBackend::HdrScreen(HWND hwnd, float& max_nits) {
     }
     f->Release();
     return hdr;
+#endif
 }
 
 bool VkBackend::CreateSwapchain() {
@@ -5016,7 +5042,11 @@ void VkBackend::RenderUi(VkCommandBuffer cb, uint32_t index) {
     if (!ui_) return;
     std::lock_guard lock(app::UiLock());
     ImGui_ImplVulkan_NewFrame();
+#ifdef _WIN32
     ImGui_ImplWin32_NewFrame();
+#else
+    app::UiNewFrame();
+#endif
     ImGui::NewFrame();
     if (app::kGame.ui) app::kGame.ui(fps_);
     app::DrawOverlay(fps_);

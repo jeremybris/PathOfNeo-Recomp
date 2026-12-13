@@ -14,6 +14,10 @@
 #include <thread>
 #include <vector>
 
+#ifndef _WIN32
+#include <windows.h>  // Linux: _wfopen and the like (sdk/runtime/linux/compat)
+#endif
+
 #include "app/app.h"
 #include "core/log.h"
 #include "gpu/backend.h"

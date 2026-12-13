@@ -8,3 +8,6 @@ iso_listing.txt
 shots/*/
 shots/run*.png
 shots/shot*.png
+
+# what build.sh package and release.bat write
+PathOfNeo-*.tar.gz

@@ -35,6 +35,7 @@ static std::vector<const char*> Sizes() {
     if (g_sizes.empty()) {
         g_sizes.push_back("Desktop");
         std::vector<std::pair<uint32_t, uint32_t>> seen;
+#ifdef _WIN32
         DEVMODEW dm{};
         dm.dmSize = sizeof(dm);
         for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &dm); i++) {
@@ -42,6 +43,12 @@ static std::vector<const char*> Sizes() {
             if (dm.dmBitsPerPel != 32 || m.second < 480 || m.first < m.second) continue;
             if (std::find(seen.begin(), seen.end(), m) == seen.end()) seen.push_back(m);
         }
+#else
+        // Linux: this list is made before the window system is asked anything, so the usual sizes; windowed takes
+        // any of them, fullscreen the screen's mode nearest to the one chosen
+        seen = {{1280, 720}, {1280, 800}, {1366, 768}, {1600, 900}, {1920, 1080}, {1920, 1200}, {2560, 1080},
+                {2560, 1440}, {2560, 1600}, {3440, 1440}, {3840, 2160}};
+#endif
         std::sort(seen.begin(), seen.end());
         for (auto& m : seen) g_sizes.push_back(std::to_string(m.first) + "x" + std::to_string(m.second));
     }

@@ -112,15 +112,28 @@ set(XBE_IMGUI_SOURCES
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
+# the menu's window and renderer sides: Win32 and Direct3D 12 on Windows, SDL elsewhere (Linux); Vulkan on both
+if(WIN32)
+    list(APPEND XBE_IMGUI_SOURCES ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp)
+else()
+    list(APPEND XBE_IMGUI_SOURCES ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp)
+    set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp PROPERTIES INCLUDE_DIRECTORIES "${sdl3_SOURCE_DIR}/include")
+endif()
 # the Vulkan menu backend calls Vulkan through the functions gpu/vk_loader.cpp looks up (no vulkan-1.lib)
 set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp PROPERTIES COMPILE_DEFINITIONS IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
 
 # the in-game menu reads the controllers through SDL (app/overlay.cpp), not the backend's XInput
 set_source_files_properties(${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp PROPERTIES COMPILE_DEFINITIONS IMGUI_IMPL_WIN32_DISABLE_GAMEPAD)
 file(GLOB XBE_RUNTIME_SOURCES CONFIGURE_DEPENDS ${XBE_SDK_DIR}/runtime/*/*.cpp)
+# Linux: the window, sound and start-up come from runtime/linux (SDL), the picture from the Vulkan renderer alone; the
+# Windows-only files (the Win32 window, XAudio2, Direct3D 12 and its upscalers, Discord, the splash) are left out
+if(WIN32)
+    list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX "/runtime/linux/")
+else()
+    list(FILTER XBE_RUNTIME_SOURCES EXCLUDE REGEX
+         "/runtime/(app/(main|splash|handover|netplay_window|discord|system_info)|audio/xaudio2|gpu/(d3d12|upscale))\\.cpp$")
+endif()
 # SDL's headers go to the input code alone (it is linked LINK_ONLY), so the generated sources' compile line stays the same
 set_source_files_properties(${XBE_SDK_DIR}/runtime/core/input.cpp PROPERTIES INCLUDE_DIRECTORIES "${sdl3_SOURCE_DIR}/include")
 # glslang's headers likewise go to spirv.cpp alone (the kit records only the include folders of the recompiled code)
@@ -175,7 +188,20 @@ function(add_xbe_image target xbe config partitions game_dir)
     endif()
     file(CONFIGURE OUTPUT ${XBE_RC} CONTENT "${rc}")
     set_property(SOURCE ${XBE_RC} APPEND PROPERTY OBJECT_DEPENDS ${XBE_SDK_DIR}/runtime/app/app.manifest)
-    add_executable(${target} WIN32 ${XBE_RUNTIME_SOURCES} ${XBE_HOST_SOURCES} ${GAME_SOURCES} ${GEN_SOURCES} ${XBE_IMGUI_SOURCES} ${XBE_HASH} ${XBE_RC})
+    if(WIN32)
+        add_executable(${target} WIN32 ${XBE_RUNTIME_SOURCES} ${XBE_HOST_SOURCES} ${GAME_SOURCES} ${GEN_SOURCES} ${XBE_IMGUI_SOURCES} ${XBE_HASH} ${XBE_RC})
+    else()
+        add_executable(${target} ${XBE_RUNTIME_SOURCES} ${XBE_HOST_SOURCES} ${GAME_SOURCES} ${GEN_SOURCES} ${XBE_IMGUI_SOURCES} ${XBE_HASH})
+        # the Win32 names the shared sources still spell (runtime/linux/compat), SDL for the window, sound and menu
+        target_include_directories(${target} PRIVATE ${XBE_SDK_DIR}/runtime/linux/compat)
+        target_include_directories(${target} SYSTEM PRIVATE ${sdl3_SOURCE_DIR}/include)
+        target_compile_options(${target} PRIVATE -march=x86-64-v2)
+        # the C++ library built in: the program then asks the system for its C library and libgcc_s alone (and what
+        # SDL opens at run time: X11 or Wayland, the sound server, Vulkan), so one build runs on other distributions.
+        # libgcc stays the system's shared one: a guest thread ends through pthread_exit, which unwinds with the
+        # system's libgcc_s, and a second, built-in unwinder beside it aborts the program there
+        target_link_options(${target} PRIVATE -static-libstdc++)
+    endif()
     add_dependencies(${target} recompile_${target})
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${XBE_SDK_DIR}/runtime ${GEN})
     target_include_directories(${target} SYSTEM PRIVATE ${imgui_SOURCE_DIR} ${XBE_SDK_DIR}/third_party/vulkan/include)
@@ -202,9 +228,14 @@ else()
     set(xaudio xaudio2)
     set(extra)
 endif()
+if(WIN32)
+    set(system_libs iphlpapi d3d12 dxgi dxguid d3dcompiler ${xaudio} ole32 windowscodecs dbghelp winmm dwmapi ws2_32 ${extra})
+else()
+    set(system_libs pthread dl m)
+endif()
 target_link_libraries(${target} PRIVATE tomlplusplus::tomlplusplus $<LINK_ONLY:SDL3::SDL3-static>
         $<LINK_ONLY:glslang::glslang> $<LINK_ONLY:glslang::SPIRV> $<LINK_ONLY:glslang::glslang-default-resource-limits>
-        $<LINK_ONLY:SPIRV-Tools-opt> $<LINK_ONLY:SPIRV-Tools-static> $<LINK_ONLY:libminiupnpc-static> iphlpapi d3d12 dxgi dxguid d3dcompiler ${xaudio} ole32 windowscodecs dbghelp winmm dwmapi ws2_32 ${extra})
+        $<LINK_ONLY:SPIRV-Tools-opt> $<LINK_ONLY:SPIRV-Tools-static> $<LINK_ONLY:libminiupnpc-static> ${system_libs})
     # lld keeps the recompiled weak functions overridable by the host ones
     target_link_options(${target} PRIVATE -fuse-ld=lld -g)
     # profile-guided optimisation (clang): XBE_PGO=GEN builds a measuring program (it writes <target>-<pid>.profraw,

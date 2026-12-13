@@ -118,6 +118,17 @@ void Latch(uint32_t vk) {
 }
 
 void Mouse(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp) {
+#ifndef _WIN32
+    // Linux (linux/host.cpp): the pointer's movement arrives worked out already, across in wp and down in lp
+    (void)hwnd;
+    if (msg == WM_INPUT) {
+        g_mouse_dx += int32_t(intptr_t(wp));
+        g_mouse_dy += int32_t(lp);
+    } else if (msg == WM_MOUSEWHEEL) {
+        g_wheel += GET_WHEEL_DELTA_WPARAM(wp);
+    }
+    return;
+#else
     static bool registered = false;
     if (!registered && hwnd) {
         RAWINPUTDEVICE d{0x01, 0x02, 0, static_cast<HWND>(hwnd)};  // generic desktop, mouse; no RIDEV_NOLEGACY
@@ -135,6 +146,7 @@ void Mouse(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp) {
         g_wheel += GET_WHEEL_DELTA_WPARAM(wp);   // raw: a smooth wheel's small steps add up to a notch (Merge)
     }
     (void)wp;
+#endif
 }
 
 void Swallow() {

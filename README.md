@@ -174,6 +174,24 @@ Known open points: a disk request with no file name crashed the game once at the
 reproduced; `hooks.cpp` now fails such a request and logs a `disk:` line); one caller (0x220413) still writes hardware push-buffer commands directly; `XBE_D3D_TRACE="<from>
 <to>"` (seconds) logs the Direct3D calls of a stretch of the run.
 
+Linux (native, `sdk/runtime/linux/`): the same sources build a Linux program, without Wine or Proton.
+- `host.cpp` is the window and start-up through SDL 3 (X11 or Wayland), in place of the Win32 window
+  (`app/main.cpp`). It turns SDL's events into the window messages and key numbers the shared code already reads
+  (`compat/windows.h` holds those names and a handful of calls, nothing of Windows itself), so the settings screen,
+  the keyboard player and the hooks are the same files on both systems. `audio.cpp` is the sound output through SDL
+  (PipeWire, PulseAudio or ALSA), in place of XAudio2.
+- The picture is the SDK's Vulkan renderer (`gpu/vk.cpp`), the only renderer there: no Direct3D 12, so no upscalers,
+  frame generation or HDR output (those rows are left out of the settings screen). The window's surface comes from
+  SDL. The splash screen, Discord status, the online co-op window and crash dump files are Windows-only; a crash
+  writes the game thread's registers and stack to the log.
+- `sdk/cmake/XbeRecomp.cmake` picks the sources by system; `build.sh` is the Linux `build.bat`. The release is
+  built on Ubuntu 22.04 with the C++ library linked in, so it needs glibc 2.35 or newer (with its libgcc_s) and nothing else installed
+  beyond a Vulkan driver.
+- Checked in Ubuntu under WSL 2 with Mesa's software Vulkan driver (llvmpipe) on a virtual X11 screen and a
+  headless Wayland one: the intro films, the menus, loading a save, a level with its HUD, the settings screen by
+  keyboard and mouse, changing the display mode, sound (captured to a file: music at the Windows build's levels),
+  closing the window. Not checked: a real graphics card and its speed, a real controller, a Steam Deck.
+
 Helpers in `tools/`: `xiso.py` (list/extract the disc), `xbeinfo.py` (XBE header dump), `env.bat` (build
 environment), `try.ps1` (build, run, show the log), `discover.ps1` (adds entry points the game reports missing),
 `find_missed_entries.py` (code pointers in data the analysis skipped), `find_missed_code_refs.py` (code addresses
@@ -188,6 +206,15 @@ dependencies when the build folder's path is long.
 - Run `PathOfNeo.exe`.
 - Recomp settings can be adjusted in the game: Options, then Recomp Settings (or F10, or Back + Start on a
   controller). They are kept in `settings.toml` beside the exe.
+
+### Linux
+
+- Unpack `PathOfNeo-...-Linux-x64.tar.gz` anywhere you can write, for example your home folder.
+- Put your game files in its `assets` folder (an ISO, or the extracted data files) and run `./PathOfNeo` from a
+  terminal or your file manager. `./PathOfNeo --game /path/to/game.iso` reads the game from somewhere else.
+- Settings, saves, logs and screenshots are kept beside the program, as on Windows, and the same options work
+  (`--config`, `--saves`, `--log` and the others below).
+- Keys are the same: F10 (or Back + Start) for the Recomp settings, `\` for a screenshot, F9 for fast forward.
 
 ### With RecompLauncher
 
@@ -236,7 +263,8 @@ Supports Xbox, PlayStation and Switch controllers, with hot plugging and rumble.
 ### Minimum
 - **OS**
   - Windows 10 64-bit
-- **GPU** with support for Direct3D 12
+  - Linux x86-64 with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3 and later), X11 or Wayland
+- **GPU** with support for Direct3D 12 (Windows), or a Vulkan 1.2 driver (Linux)
 
 ## Building
 
@@ -251,6 +279,11 @@ Install Visual Studio 2022 with **Desktop development with C++**, **C++ Clang to
 
 ### 4. Build the Project
 Run `build.bat`. The first build recompiles the game and takes a while. The exe is written to `out\build\release`.
+
+### Linux
+Install clang, lld, cmake (3.25 or newer), ninja, git, python3 and the libraries SDL builds against (the `apt` line is
+at the top of `build.sh`), put `default.xbe` in `assets` and run `./build.sh`. The program is written to
+`out/build/linux`; `./build.sh package 1.2.0` also packs `PathOfNeo-v1.2.0-Linux-x64.tar.gz`.
 
 ## Credits
 

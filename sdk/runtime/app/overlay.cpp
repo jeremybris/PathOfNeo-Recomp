@@ -109,6 +109,12 @@ constexpr const char* kLive[] = {
 
 bool IsLive(const cfg::Desc& d) {
     std::string k = std::string(d.section) + "." + d.key;
+#ifndef _WIN32
+    // Linux: Vulkan alone draws there, without the upscalers or HDR output, and Discord's status is Windows' too
+    for (const char* off : {"graphics.upscaler", "graphics.upscaler_quality", "graphics.hdr", "graphics.hdr_paper_white",
+                            "graphics.hdr_peak", "discord.enabled"})
+        if (k == off) return false;
+#endif
     for (const char* l : kLive)
         if (k == l) return true;
     // online co-op: the game's own (difficulty, cheats) change the game, which must stay the same on both PCs: they

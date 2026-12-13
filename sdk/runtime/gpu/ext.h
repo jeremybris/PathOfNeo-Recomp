@@ -6,9 +6,30 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef _WIN32
 #include <windows.h>
 #include <d3d12.h>
 #include <wrl/client.h>
+#else
+// Linux (the Vulkan renderer alone): the Direct3D 12 names below only as names, so a game's extension builds as it is;
+// the hooks that take a Context are Direct3D 12's and are not called
+#include <cstddef>
+#include <dxgiformat.h>
+struct ID3D12Resource;
+struct ID3D12Device;
+struct ID3D12GraphicsCommandList;
+enum D3D12_RESOURCE_STATES : unsigned { D3D12_RESOURCE_STATE_COMMON = 0, D3D12_RESOURCE_STATE_COPY_DEST = 0x400 };
+struct D3D12_CPU_DESCRIPTOR_HANDLE {
+    size_t ptr;
+};
+namespace Microsoft::WRL {
+template <class T>
+struct ComPtr {
+    T* p = nullptr;
+    T* Get() const { return p; }
+};
+}  // namespace Microsoft::WRL
+#endif
 
 #include <cstdint>
 #include <memory>

@@ -17,6 +17,8 @@ constexpr const char* kSourceNames[] = {"A", "B", "X", "Y", "LB", "RB", "LT", "R
 constexpr uint32_t kSourceCount = 11;
 
 void Init();  // window thread, before boot
+// Linux: a controller plugged in or out, from the window thread's SDL events (on Windows the pads' reads see them)
+void DeviceEvent(bool added, uint32_t id);
 // the controller on that port, then GameInfo::pad
 Pad Poll(int port);
 // the controller alone, its buttons as on the Xbox: no [controls] layout, game changes or keys (the in-game menu)
