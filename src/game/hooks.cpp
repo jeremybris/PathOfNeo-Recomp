@@ -236,7 +236,7 @@ X86_FUNC(sub_00161208) {
     since_shift++;
     if (film && g_film_got) {
         uint32_t ns = uint32_t(500000000000ull / g_film_rate);  // half a film frame
-        if (!on || d3d::g_blank_ns.load() != ns) LOGI("film: the game runs at the film's %.3f frames a second", g_film_rate / 1000.0);
+        if (!on || d3d::g_blank_ns.load() != ns) LOGR("film: the game runs at the film's %.3f frames a second", g_film_rate / 1000.0);
         on = true;
         none = 0;
         d3d::g_blank_ns = ns;
@@ -250,7 +250,7 @@ X86_FUNC(sub_00161208) {
     } else if (on) {
         on = false;
         d3d::g_blank_ns = 0;
-        LOGI("film: over, the game runs at its own 30 frames a second");
+        LOGR("film: over, the game runs at its own 30 frames a second");
     }
     static const bool film_log = std::getenv("PON_FILM_LOG") != nullptr;
     if (film_log && (g_film_asked || on))
@@ -270,7 +270,7 @@ X86_FUNC(sub_00161208) {
     last = now;
     const bool unlock = pon::g_unlock_fps.load() && !film && !on && !*(uint8_t*)(base + 0x32C539);
     static bool was = false;
-    if (unlock != was) LOGI("frame rate: %s", unlock ? "the game's wait for 30 frames a second left out" : "the game's own 30 frames a second");
+    if (unlock != was) LOGR("frame rate: %s", unlock ? "the game's wait for 30 frames a second left out" : "the game's own 30 frames a second");
     was = unlock;
     // (bit 0x2000 of the game's flags at *0x2EEC54 is its own way past the wait; set for this call only)
     uint32_t* flags = nullptr;
