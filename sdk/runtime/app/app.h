@@ -115,6 +115,9 @@ struct Settings {
     // [controls]: for each Xbox button the game reads (A B X Y black white left trigger right trigger), the
     // controller button that presses it, as input::kSources; as on the Xbox by default
     uint32_t buttons[8] = {0, 1, 2, 3, 5, 4, 6, 7};
+    // [system] language: the console's language, which a game reads to choose its own. One of kLanguages' words;
+    // empty until the first start, which takes the PC's language (HostLanguage)
+    std::string language;
     uint32_t speakers = 0;                 // [audio] speakers: 0 auto (5.1 when Windows' sound device is set up for it), 1 stereo, 2 5.1
     uint32_t movie_display = 0;            // movies: 0 fit (the middle 16:9, the default), 1 stretch, 2 4:3 (the console's frame), 3 zoom (4:3 movies fill the width too)
     uint32_t movie_sharpening = 75;        // 0 to 100, sharpening at the movie's own pixel size (75 by default, the player's choice)
@@ -351,6 +354,9 @@ void OverlayInit();                          // after ImGui's context is made: t
 // Linux (linux/host.cpp): the start of the menu's ImGui frame on the renderer's thread, what ImGui's Win32 side does
 // on Windows: the picture's size and the time since the last frame
 void UiNewFrame();
+// the console language the games are told (XC_LANGUAGE: 1 English, 4 French, 5 Spanish, 8 Chinese, 9 Portuguese),
+// from [system] language; a language the Xbox has no number for is told as English
+uint32_t ConsoleLanguage();
 float UiScale();                             // ImGui font scale for text about 18 pixels high at 720 lines
 // subtitles (app/subtitles.cpp): a line at the bottom of the screen, over the game (a game's translations)
 void Subtitle(const std::string& utf8, double seconds);  // any thread; the same line again keeps it showing

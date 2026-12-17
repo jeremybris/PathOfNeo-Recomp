@@ -254,6 +254,12 @@ Supports Xbox, PlayStation and Switch controllers, with hot plugging and rumble.
 
 ### General
 - **Resume at the last checkpoint** - Continue Game goes back to the last checkpoint reached, not the level's start.
+- **Language** - as on the Xbox, the game takes its language from the console's, which is the Language setting on
+  the Recomp menu's Game page. The first start sets it from your computer's language; after that it is yours to
+  change, and a change is read the next time the game starts. The menu, subtitles and other text of this disc exist
+  in English, Spanish and French among the ten languages offered (English, Chinese, Hindi, Spanish, French, Arabic,
+  Bengali, Portuguese, Russian, Urdu); the others are kept as choices and shown in English. Voices are English. The
+  original game reads the console's language on a European console only; here it does on any.
 
 ### Miscellaneous
 - **Boot Splash** - Place a `splash.png` (or `.bmp`) beside the exe to display a splash screen at launch.

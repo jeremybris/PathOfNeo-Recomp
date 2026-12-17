@@ -191,6 +191,8 @@ bool Control(const cfg::Desc& d, bool label) {
             for (size_t i = 0; i < d.choices.size(); i++) {
                 if (d.flag) {
                     if (int(*d.flag) == int(i)) cur = int(i);
+                } else if (d.text) {  // the word itself is kept
+                    if (*d.text == d.choices[i]) cur = int(i);
                 } else if (d.value) {
                     uint32_t want = numbers ? uint32_t(std::atoi(d.choices[i])) : uint32_t(i);
                     if (*d.value == want) cur = int(i);
@@ -214,6 +216,7 @@ bool Control(const cfg::Desc& d, bool label) {
                 for (int i = 0; i < int(d.choices.size()); i++) {
                     if (ImGui::Selectable(label(i), i == cur) && i != cur) {
                         if (d.flag) *d.flag = i != 0;
+                        else if (d.text) *d.text = d.choices[size_t(i)];
                         else if (d.value) *d.value = numbers ? uint32_t(std::atoi(d.choices[size_t(i)])) : uint32_t(i);
                         changed = true;
                     }
@@ -824,7 +827,11 @@ void DrawOverlay(double) {
             if (now == "Now: false") now = "Now: Off";
             dl->AddText(g_look.body, 29 * u, ImVec2(tx, y), look::Dim(), now.c_str());
             y += 34 * u;
-            dl->AddText(g_look.body, 29 * u, ImVec2(tx, y), look::Dim(), "Takes effect at once, and is kept when the menu closes.", nullptr, tw);
+            dl->AddText(g_look.body, 29 * u, ImVec2(tx, y), look::Dim(),
+                        std::string(about->section) + "." + about->key == "system.language"
+                            ? "Kept when the menu closes. The game reads it the next time it starts."
+                            : "Takes effect at once, and is kept when the menu closes.",
+                        nullptr, tw);
         } else {
             y += look::Heading(dl, L, ImVec2(tx, y), kPages[page]);
             dl->AddText(g_look.body, 32 * u, ImVec2(tx, y + 6 * u), look::Dim(),

@@ -229,6 +229,17 @@ std::vector<cfg::Desc> SettingsList() {
                  &s.background_input});
     // [system] one_core is gone from the settings (Dec 2026): the game's code now runs one thread at a time by
     // itself (kernel/gate.h) and everything else on every core; an old value in a settings file is ignored
+    // the ten most spoken languages. The Xbox knows five of them (ConsoleLanguage); the others are kept for a game
+    // or a language pack that brings them, and are told to the game as English until then
+    l.push_back({"system", "language", Type::Choice, "Language",
+                 "The console's language, which the game reads to choose its own, as on the Xbox. The first start "
+                 "takes your computer's language. This game has its menus and subtitles in English, Spanish and "
+                 "French; the other languages are shown in English. Voices are English. Takes effect the next time "
+                 "the game starts.",
+                 nullptr, nullptr, &s.language, 0, 0,
+                 {"english", "chinese", "hindi", "spanish", "french", "arabic", "bengali", "portuguese", "russian", "urdu"},
+                 nullptr, nullptr,
+                 {"English", "Chinese", "Hindi", "Spanish", "French", "Arabic", "Bengali", "Portuguese", "Russian", "Urdu"}});
     l.push_back({"system", "fast_forward_speed", Type::Int, "Fast forward speed",
                  "How many times faster the game runs while you hold F9 (in the game window). The sound is off while "
                  "it's held. Nothing changes unless you press it.",

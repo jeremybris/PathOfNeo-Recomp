@@ -19,6 +19,7 @@
 #include "kernel/lockstep.h"
 #include "xdk/netplay.h"
 #include "core/log.h"
+#include "core/input.h"
 
 namespace app {
 
@@ -65,6 +66,26 @@ void KeepDefaults() {
 }
 }  // namespace
 
+// the PC's language as one of [system] language's words: the first of the user's preferred languages that is one of
+// them, English when none is
+static std::string HostLanguage() {
+    static const struct { const char* code; const char* word; } kCodes[] = {
+        {"en", "english"}, {"zh", "chinese"}, {"hi", "hindi"}, {"es", "spanish"}, {"fr", "french"},
+        {"ar", "arabic"}, {"bn", "bengali"}, {"pt", "portuguese"}, {"ru", "russian"}, {"ur", "urdu"}};
+    for (const std::string& lang : input::PreferredLanguages())
+        for (const auto& c : kCodes)
+            if (lang == c.code) return c.word;
+    return "english";
+}
+
+uint32_t ConsoleLanguage() {
+    static const struct { const char* word; uint32_t code; } kCodes[] = {
+        {"english", 1}, {"french", 4}, {"spanish", 5}, {"chinese", 8}, {"portuguese", 9}};
+    for (const auto& c : kCodes)
+        if (Get().language == c.word) return c.code;
+    return 1;
+}
+
 bool ResetToDefault(const cfg::Desc& d) {
     auto it = g_defaults.find(std::string(d.section) + "." + d.key);
     if (it == g_defaults.end()) return false;
@@ -82,6 +103,8 @@ void Load() {
     // 1's settings and saves, which are what is read below
     static bool prepared = [] {
         std::string e;
+        // the language's default is the PC's own, so a first start (and the Default button) takes it
+        if (Get().language.empty()) Get().language = HostLanguage();
         KeepDefaults();
         cfg::Read(SettingsFile().string(), SettingsList(), e);
         netplay::Prepare();
@@ -104,6 +127,19 @@ void Load() {
         }
     }
     logx::SetLevel(int(Get().log_level));
+    // the first start chose the language from the PC's: written down at once, so a later change of the PC's language
+    // does not change the game's
+    bool language_kept = false;
+    if (!fresh) {
+        try {
+            language_kept = toml::parse_file(file.string())["system"]["language"].is_string();
+        } catch (...) {
+        }
+    }
+    if (!language_kept) {
+        LOGR("settings: first start, language \"%s\" from this computer's language", Get().language.c_str());
+        Save();
+    }
     // a launcher's new settings file starts with every setting at its default; an older flat file is written again
     // in sections at once, its values kept, so a launcher finds the layout it edits
     if ((fresh && !Args().config.empty()) || old_layout) {

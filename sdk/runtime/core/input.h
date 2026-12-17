@@ -1,5 +1,7 @@
 #pragma once
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace input {
 
@@ -18,6 +20,9 @@ constexpr uint32_t kSourceCount = 11;
 
 void Init();  // window thread, before boot
 // Linux: a controller plugged in or out, from the window thread's SDL events (on Windows the pads' reads see them)
+// the languages the PC's user prefers, most wanted first, as two small letters each ("en", "fr"); empty when the
+// system does not say
+std::vector<std::string> PreferredLanguages();
 void DeviceEvent(bool added, uint32_t id);
 // the controller on that port, then GameInfo::pad
 Pad Poll(int port);

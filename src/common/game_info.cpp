@@ -204,7 +204,7 @@ const app::GameInfo app::kGame = {
     .pad = nullptr,                       // changes a polled pad
     .rumble = nullptr,                    // changes a rumble before it is set
     .live_settings = {"graphics.widescreen", "display.mode", "display.resolution", "display.fps_cap", "graphics.bloom", "graphics.depth_of_field",
-                      "graphics.hdr", "graphics.hdr_paper_white", "graphics.hdr_peak", "system.resume_checkpoint"},  // shown in the settings screen
+                      "graphics.hdr", "graphics.hdr_paper_white", "graphics.hdr_peak", "system.resume_checkpoint", "system.language"},  // shown in the settings screen
     .live_settings_first = true,          // ...at the top of its Picture page
     .pad_read = pon::OptionsPad,          // that row's presses, kept from the game
     .setting_changed = Changed,           // those take effect at once

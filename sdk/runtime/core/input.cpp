@@ -177,6 +177,19 @@ void UpdatePads() {
 
 }  // namespace
 
+std::vector<std::string> PreferredLanguages() {
+    std::vector<std::string> out;
+    int n = 0;
+    SDL_Locale** list = SDL_GetPreferredLocales(&n);
+    for (int i = 0; list && i < n; i++) {
+        const char* l = list[i]->language;
+        if (!l || !l[0] || !l[1]) continue;
+        out.push_back({char(SDL_tolower(l[0])), char(SDL_tolower(l[1]))});
+    }
+    if (list) SDL_free(list);
+    return out;
+}
+
 void DeviceEvent(bool added, uint32_t id) {
     std::lock_guard lock(g_lock);
     if (!g_sdl) return;

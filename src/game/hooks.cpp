@@ -791,3 +791,19 @@ X86_FUNC(sub_00082154) {
         else if (timer == 1.0f) timer = share;  // set back to 0 at a step, then counted
     }
 }
+
+// The game's language (0x156CF7). The game asks the console for its language and its region, and takes the console's
+// language only on a European console (region 4): German 4, French 1, Spanish 3, Italian 5 in its own numbering, and
+// English (0) for anything else and on every American or Japanese console, although this disc carries the menus' and
+// subtitles' text in all five. Here the language comes from [system] language whatever the region. The text's
+// language (0x2EF59C) alone: the speech's (0x2EF5A0: the dialog sounds and lip movements under common\dialog\<language>)
+// stays English, the only speech on this disc.
+extern "C" void __imp__sub_00156CF7(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_00156CF7) {
+    __imp__sub_00156CF7(ctx, base);
+    const std::string& want = app::Get().language;
+    uint32_t text = want == "french" ? 1 : want == "spanish" ? 3 : 0;
+    *(uint32_t*)(base + 0x2EF59C) = text;
+    *(uint32_t*)(base + 0x2EF5A0) = 0;
+    LOGR("language: %s%s", want.c_str(), text || want == "english" ? "" : " is not in this game, shown in English");
+}
