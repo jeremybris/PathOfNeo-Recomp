@@ -807,3 +807,54 @@ X86_FUNC(sub_00156CF7) {
     *(uint32_t*)(base + 0x2EF5A0) = 0;
     LOGR("language: %s%s", want.c_str(), text || want == "english" ? "" : " is not in this game, shown in English");
 }
+
+// The HUD opacity setting. Everything drawn over the game's picture, menus included, is an overlay file, with its
+// number in common\Louie\AvailableOverlays at its +0x208 (written where it is made, 0x14501B). 0x144A6C draws one
+// object of a file (object, file, depth) by queueing a quad (0x16F5D1), whose alpha is its eighth argument. The quads
+// of the HUD's files get their alpha scaled there. Prompts, hints and subtitles are other files and stay as they are:
+// a faded "press Y" could not be answered.
+namespace {
+bool g_hud_quad = false;  // the object being drawn belongs to the HUD
+
+bool HudFile(uint32_t number) {
+    switch (number) {
+        case 2:  // focusbar
+        case 3:  // healthbar
+        case 5:  // reticle
+        case 7:  // weaponselector
+        case 84:  // NPC_healthbar
+        case 85:  // score_counter
+        case 90:  // aa_countdown_timer
+        case 91:  // countdown_timer
+        case 93:  // RPG_skillcount
+        case 134:  // jw_healthbar
+        case 135:  // jw_focusbar
+        case 136:  // jw_weaponselector
+        case 143:  // focusbar2
+            return true;
+        default: return false;
+    }
+}
+}  // namespace
+
+extern "C" void __imp__sub_00144A6C(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_00144A6C) {
+    const uint32_t file = *(uint32_t*)(base + ctx.esp + 8), number = *(uint32_t*)(base + file + 0x208);
+    static const bool log = std::getenv("PON_MENU_LOG") != nullptr;
+    if (log) {
+        static std::vector<uint32_t> told;
+        if (std::find(told.begin(), told.end(), number) == told.end()) {
+            told.push_back(number);
+            LOGI("overlay: file %d drawn%s", int(number), HudFile(number) ? " (HUD)" : "");
+        }
+    }
+    g_hud_quad = HudFile(number);
+    __imp__sub_00144A6C(ctx, base);
+    g_hud_quad = false;
+}
+
+extern "C" void __imp__sub_0016F5D1(X86Context& ctx, uint8_t* base);
+X86_FUNC(sub_0016F5D1) {
+    if (g_hud_quad) *(float*)(base + ctx.esp + 0x20) *= float(pon::g_hud_opacity.load()) / 100.0f;
+    __imp__sub_0016F5D1(ctx, base);
+}

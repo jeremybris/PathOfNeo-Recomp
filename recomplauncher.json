@@ -487,6 +487,22 @@
       }
     },
     {
+      "id": "hud_opacity",
+      "label": "HUD opacity",
+      "help": "How solid the health and focus bars, weapon selector, aiming mark, counters and timers are, in %. 0 hides them.",
+      "group": "Graphics",
+      "slider": {
+        "key": "graphics/hud_opacity",
+        "min": 0,
+        "max": 100,
+        "step": 5,
+        "format": "%.0f"
+      },
+      "defaults": {
+        "graphics/hud_opacity": "100"
+      }
+    },
+    {
       "id": "upscaler",
       "label": "Upscaler",
       "help": "Draws the game smaller and rebuilds a sharp picture. DLSS needs an NVIDIA RTX card. All three are experimental.",

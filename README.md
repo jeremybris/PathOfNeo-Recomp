@@ -119,6 +119,9 @@ What this game needed beyond the SDK:
 - Depth of field (`graphics.depth_of_field`, `sub_00159B7E` in `src/game/hooks.cpp`): Off returns from the game's
   pass at once; Light and Strong halve and double the step between the blur's taps (0x2E11C8) for the pass.
   `PON_DOF_TEST` runs the pass during play, for a test without a cutscene.
+- HUD opacity (`graphics.hud_opacity`, `sub_00144A6C` and `sub_0016F5D1` in `src/game/hooks.cpp`): every overlay file
+  carries its number in `common\Louie\AvailableOverlays` at +0x208; the quads of the HUD's files are queued with their
+  alpha scaled. `PON_MENU_LOG=1` tells which files are drawn.
 - Bloom (`graphics.bloom`, `src/common/bloom.cpp`, `sub_00159F33` in `src/game/hooks.cpp`): the game's glow pass
   (ApplyGlow by its own strings) draws into two 512x256 buffers. Off returns from the pass at once; Original, High
   and Very High give those buffers the console's size, the picture's scale (as before the setting; the default) or
@@ -245,6 +248,9 @@ from `assets` and everything is kept beside the exe.
   after asking.
 - **Depth of field** - the cutscenes' blur of things out of focus off, half as wide (Light), as on the console
   (Original) or twice as wide (Strong).
+- **HUD opacity** - how solid the health and focus bars, the weapon selector, the aiming mark, enemies' health bars,
+  counters and timers are, from 100% (as on the console) to 0% (hidden). Button prompts, hints, subtitles and menus
+  stay as they are.
 
 
 ### Graphics

@@ -86,6 +86,9 @@ static void SetCap() {
 static uint32_t g_bloom_choice = pon::kBloomHigh;
 // The Depth of field setting, kept the same way.
 static uint32_t g_dof_choice = pon::kDofOriginal;
+// The HUD opacity setting, kept the same way.
+static uint32_t g_hud_choice = 100;
+std::atomic<uint32_t> pon::g_hud_opacity{100};
 
 // the settings screen changed one: the display ones take effect at once
 static void Changed(const cfg::Desc& d) {
@@ -102,6 +105,7 @@ static void Changed(const cfg::Desc& d) {
     SetWide();
     pon::g_bloom = std::min(g_bloom_choice, pon::kBloomVeryHigh);
     pon::g_dof = std::min(g_dof_choice, pon::kDofStrong);
+    pon::g_hud_opacity = std::min(g_hud_choice, 100u);
 }
 
 // each frame: the Options row, and a test of the display settings changing while the game runs, as the settings screen
@@ -154,6 +158,7 @@ static void Init() {
     // wider targets, the picture came out in a part of the frame; the frame is stretched to the wide shape instead)
     pon::g_bloom = std::min(g_bloom_choice, pon::kBloomVeryHigh);
     pon::g_dof = std::min(g_dof_choice, pon::kDofStrong);
+    pon::g_hud_opacity = std::min(g_hud_choice, 100u);
     pon::InstallBloom();
     // the settings screen in the game's look: green on black, square, its heavy letters
     app::look::g_theme.green = true;
@@ -190,6 +195,11 @@ const app::GameInfo app::kGame = {
                  "The blur of things out of focus in cutscenes. Off: none, everything sharp. Light: half as wide as "
                  "on the console. Original: as on the console. Strong: twice as wide.",
                  nullptr, &g_dof_choice, nullptr, 0, 0, {"Off", "Light", "Original", "Strong"}},
+                {"graphics", "hud_opacity", cfg::Type::Int, "HUD opacity",
+                 "How solid the health and focus bars, the weapon selector, the aiming mark, enemies' health bars, "
+                 "counters and timers are drawn, in %. 100: as on the console. 0: hidden. Button prompts, hints, "
+                 "subtitles and menus are not changed.",
+                 nullptr, &g_hud_choice, nullptr, 0, 100},
                 {"system", "resume_checkpoint", cfg::Type::Bool, "Resume at the last checkpoint",
                  "The game forgets a level's checkpoints when it closes. On: starting or loading the level you last "
                  "played puts you back at its last checkpoint. Off: the level begins from its start, as on the console.",
@@ -203,7 +213,7 @@ const app::GameInfo app::kGame = {
     .ui = Ui,                             // ImGui drawing each frame: the "Recomp Settings" row in Options
     .pad = nullptr,                       // changes a polled pad
     .rumble = nullptr,                    // changes a rumble before it is set
-    .live_settings = {"graphics.widescreen", "display.mode", "display.resolution", "display.fps_cap", "graphics.bloom", "graphics.depth_of_field",
+    .live_settings = {"graphics.widescreen", "display.mode", "display.resolution", "display.fps_cap", "graphics.bloom", "graphics.depth_of_field", "graphics.hud_opacity",
                       "graphics.hdr", "graphics.hdr_paper_white", "graphics.hdr_peak", "system.resume_checkpoint", "system.language"},  // shown in the settings screen
     .live_settings_first = true,          // ...at the top of its Picture page
     .pad_read = pon::OptionsPad,          // that row's presses, kept from the game
