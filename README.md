@@ -1,3 +1,5 @@
+OUTDATED: Use https://github.com/TheRealAfsan/Path-of-Neo-Remastered-Recomp
+
 # The Matrix: Path of Neo - XBE Recomp
 
 An unofficial native PC port of the original Xbox version of The Matrix: Path of Neo (USA), with extended graphics options and other enhancements.
